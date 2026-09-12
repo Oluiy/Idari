@@ -1,0 +1,9 @@
+/target
+/.idari
+
+ARCHITECTURE.md
+CONTRIBUTING.md
+NON-GOALS.md
+PUBLISHING.md
+docs/language-notes/
+npm/

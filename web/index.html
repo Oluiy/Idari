@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Idari</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header>
+    <h1>Idari</h1>
+    <form id="search-form">
+      <input id="search" type="search" placeholder="Explain a symbol…" autocomplete="off">
+    </form>
+  </header>
+  <main>
+    <aside id="sidebar">
+      <p id="summary" class="muted">Loading…</p>
+      <h2>Hotspots</h2>
+      <ul id="hotspots" class="list"></ul>
+      <h2>Possibly dead</h2>
+      <ul id="dead" class="list"></ul>
+      <h2>Import cycles</h2>
+      <ul id="cycles" class="list"></ul>
+    </aside>
+    <section id="graph-panel">
+      <svg id="graph"></svg>
+    </section>
+    <section id="explain-panel" hidden></section>
+  </main>
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>
