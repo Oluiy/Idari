@@ -8,26 +8,34 @@
 </head>
 <body>
   <header>
-    <h1>Idari</h1>
+    <span class="logo">Idari</span>
     <form id="search-form">
       <input id="search" type="search" placeholder="Explain a symbol…" autocomplete="off">
     </form>
   </header>
-  <main>
-    <aside id="sidebar">
-      <p id="summary" class="muted">Loading…</p>
-      <h2>Hotspots</h2>
-      <ul id="hotspots" class="list"></ul>
-      <h2>Possibly dead</h2>
-      <ul id="dead" class="list"></ul>
-      <h2>Import cycles</h2>
-      <ul id="cycles" class="list"></ul>
-    </aside>
-    <section id="graph-panel">
-      <svg id="graph"></svg>
-    </section>
-    <section id="explain-panel" hidden></section>
-  </main>
+  <div id="shell">
+    <nav id="nav-rail">
+      <button class="nav-item active" data-view="overview">Overview</button>
+      <button class="nav-item" data-view="tree">Module map</button>
+      <button class="nav-item" data-view="hotspots">Hotspots</button>
+      <button class="nav-item" data-view="dead">Dead code</button>
+      <button class="nav-item" data-view="cycles">Cycles</button>
+      <button class="nav-item" data-view="graph">Graph</button>
+    </nav>
+    <main>
+      <section id="view-overview" class="view"></section>
+      <section id="view-tree" class="view" hidden></section>
+      <section id="view-hotspots" class="view" hidden></section>
+      <section id="view-dead" class="view" hidden></section>
+      <section id="view-cycles" class="view" hidden></section>
+      <section id="view-graph" class="view" hidden>
+        <h2>Dependency graph</h2>
+        <div id="graph-legend" class="legend"></div>
+        <svg id="graph"></svg>
+      </section>
+      <section id="view-explain" class="view" hidden></section>
+    </main>
+  </div>
   <script type="module" src="/assets/app.js"></script>
 </body>
 </html>

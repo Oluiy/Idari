@@ -4,16 +4,21 @@
 // works fully offline) and, being a fixed layout, cheap and deterministic
 // to render even for a few hundred nodes.
 //
-// Colorblind-safe categorical palette (Okabe-Ito), matches style.css.
+// This is one of several views, not the primary way to navigate the
+// codebase — for that, use the module map (tree.js), which doesn't have
+// this view's fundamental readability ceiling (a hairball of crossing
+// lines once there are more than a few dozen edges). This stays useful for
+// "does anything look unusually tangled," not for finding a specific
+// symbol.
 const KIND_COLORS = {
-  Module: "#000000",
-  Function: "#0072B2",
-  Method: "#56B4E9",
-  Class: "#E69F00",
-  Interface: "#CC79A7",
-  Enum: "#009E73",
-  Const: "#999999",
-  TypeAlias: "#D55E00",
+  Module: "#56d4dd",
+  Function: "#58a6ff",
+  Method: "#58a6ff",
+  Class: "#d29922",
+  Interface: "#bc8cff",
+  Enum: "#3fb950",
+  Const: "#8b949e",
+  TypeAlias: "#f85149",
 };
 
 // A repo-scale graph can easily have thousands of symbols; a circular
@@ -25,8 +30,25 @@ const MAX_NODES = 200;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-export function renderGraph(svg, data, onSelectSymbol) {
+function renderLegend(container) {
+  container.replaceChildren();
+  for (const [kind, color] of Object.entries(KIND_COLORS)) {
+    if (kind === "Module") continue; // not drawn as a node, see the filter below
+    const span = document.createElement("span");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = color;
+    span.append(dot, document.createTextNode(kind.toLowerCase()));
+    container.appendChild(span);
+  }
+  const exact = document.createElement("span");
+  exact.textContent = "— solid line: confidently resolved · dashed: likely/guess";
+  container.appendChild(exact);
+}
+
+export function renderGraph(svg, legendEl, data, onSelectSymbol) {
   svg.replaceChildren();
+  renderLegend(legendEl);
   const notes = svg.parentElement.querySelectorAll(".graph-note");
   notes.forEach((n) => n.remove());
 
@@ -63,7 +85,7 @@ export function renderGraph(svg, data, onSelectSymbol) {
   });
 
   const edgeGroup = document.createElementNS(SVG_NS, "g");
-  edgeGroup.setAttribute("stroke", "#ccc");
+  edgeGroup.setAttribute("stroke", "#30363d");
   for (const e of edges) {
     const [x1, y1] = positions[indexById.get(e.src)];
     const [x2, y2] = positions[indexById.get(e.dst)];
@@ -90,7 +112,7 @@ export function renderGraph(svg, data, onSelectSymbol) {
 
     const circle = document.createElementNS(SVG_NS, "circle");
     circle.setAttribute("r", "6");
-    circle.setAttribute("fill", KIND_COLORS[s.kind] || "#888");
+    circle.setAttribute("fill", KIND_COLORS[s.kind] || "#8b949e");
     g.appendChild(circle);
 
     // Native SVG tooltip on hover — deliberately not an always-visible
@@ -107,7 +129,7 @@ export function renderGraph(svg, data, onSelectSymbol) {
   if (truncated) {
     const note = document.createElement("p");
     note.className = "muted graph-note";
-    note.textContent = `Showing ${MAX_NODES} of ${allSymbols.length} symbols (highest fan-in first isn't guaranteed here — use the hotspots list for that).`;
+    note.textContent = `Showing ${MAX_NODES} of ${allSymbols.length} symbols (highest fan-in first isn't guaranteed here — use the Hotspots tab for that).`;
     svg.parentElement.appendChild(note);
   }
 }
