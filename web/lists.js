@@ -28,7 +28,7 @@ export function renderHotspots(container, hotspots, onSelect) {
     name.addEventListener("click", () => onSelect(s.name));
     const count = document.createElement("span");
     count.className = "count";
-    count.textContent = `${n} callers`;
+    count.textContent = `${n} caller${n === 1 ? "" : "s"}`;
     li.append(name, count);
     ul.appendChild(li);
   }

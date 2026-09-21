@@ -1,0 +1,119 @@
+/* The page frame: header (history buttons, search, breadcrumb), the
+ * left nav rail, and the scrolling main area the views render into.
+ */
+
+/* --- Header --- */
+header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+.logo { font-weight: 700; font-size: 1.1rem; letter-spacing: 0.02em; }
+
+.history { display: flex; gap: 0.25rem; }
+.icon-btn {
+  all: unset;
+  cursor: pointer;
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.icon-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); }
+
+#crumb { font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- Search + suggestions --- */
+#search-form { position: relative; flex: 1; max-width: 34rem; }
+#search {
+  width: 100%;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.95rem;
+}
+#search:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+#suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 20;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+#suggestions li {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 5px;
+  cursor: pointer;
+}
+#suggestions li:hover, #suggestions li.active { background: var(--bg-hover); }
+#suggestions .s-name { font-weight: 600; white-space: nowrap; }
+#suggestions .s-qual {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl; /* keep the *end* of a long path visible — that's the specific part */
+  text-align: left;
+}
+
+/* --- Shell: nav rail + main --- */
+#shell {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  height: calc(100vh - 3.4rem);
+}
+
+#nav-rail {
+  border-right: 1px solid var(--border);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+  gap: 0.15rem;
+}
+.nav-item {
+  all: unset;
+  cursor: pointer;
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+.nav-item:hover { background: var(--bg-hover); color: var(--text); }
+.nav-item.active { background: var(--bg-hover); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.shortcut-hint { color: var(--text-muted); font-size: 0.78rem; margin-top: auto; padding: 0.5rem 0.75rem; line-height: 1.7; }
+
+main { overflow-y: auto; padding: 1.5rem; }
+
+.view h2 {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}

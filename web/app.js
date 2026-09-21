@@ -1,115 +1,132 @@
-// Shell: fetches the map + graph data once, wires the nav rail (tab
-// switching) and the search box, and hands data off to each view's own
-// pure renderer. No view module fetches anything itself — this is the
-// only file that talks to the API, same rule the previous version of this
-// UI already followed, just now with more views to route between.
+// Entry point: loads the index data once, then connects the router,
+// search, and shortcuts to the views. Each view module is a pure renderer
+// (data in, DOM out); this file decides *which* one is showing.
+//
+//   api.js       — every server request
+//   router.js    — back/forward history
+//   search.js    — search box + live suggestions
+//   shortcuts.js — global keyboard shortcuts
+//   overview.js, tree.js, lists.js, graph.js, explain.js — the views
 
+import { fetchExplain, fetchGraph, fetchMap } from "./api.js";
+import { createRouter } from "./router.js";
+import { setupSearch } from "./search.js";
+import { setupShortcuts } from "./shortcuts.js";
 import { renderOverview } from "./overview.js";
 import { renderTree } from "./tree.js";
 import { renderHotspots, renderDead, renderCycles } from "./lists.js";
 import { renderGraph } from "./graph.js";
 import { renderExplain } from "./explain.js";
 
+const $ = (id) => document.getElementById(id);
+
 const views = {
-  overview: document.getElementById("view-overview"),
-  tree: document.getElementById("view-tree"),
-  hotspots: document.getElementById("view-hotspots"),
-  dead: document.getElementById("view-dead"),
-  cycles: document.getElementById("view-cycles"),
-  graph: document.getElementById("view-graph"),
-  explain: document.getElementById("view-explain"),
+  overview: $("view-overview"),
+  tree: $("view-tree"),
+  hotspots: $("view-hotspots"),
+  dead: $("view-dead"),
+  cycles: $("view-cycles"),
+  graph: $("view-graph"),
+  explain: $("view-explain"),
 };
 const navItems = [...document.querySelectorAll(".nav-item")];
 
-let activeTab = "overview";
-let lastTabBeforeExplain = "overview";
 let mapResult = null;
 let graphResult = null;
 
-async function getJson(url) {
-  const res = await fetch(url);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error || `request failed (${res.status})`);
+const router = createRouter(render);
+const openSymbol = (name) => router.push({ type: "symbol", name });
+
+function message(container, text) {
+  container.replaceChildren();
+  const p = document.createElement("p");
+  p.className = "muted";
+  p.textContent = text;
+  container.appendChild(p);
+}
+
+function updateChrome(entry) {
+  $("nav-back").disabled = !router.canGoBack();
+  $("nav-forward").disabled = !router.canGoForward();
+
+  const crumb = $("crumb");
+  crumb.replaceChildren();
+  if (entry.type === "symbol") {
+    const label = document.createElement("span");
+    label.className = "muted";
+    label.textContent = "Explaining ";
+    const name = document.createElement("strong");
+    name.textContent = entry.name;
+    crumb.append(label, name);
   }
-  return res.json();
+  for (const btn of navItems) {
+    btn.classList.toggle("active", entry.type === "tab" && btn.dataset.view === entry.name);
+  }
 }
 
-function showView(name) {
-  for (const [key, el] of Object.entries(views)) el.hidden = key !== name;
-  for (const btn of navItems) btn.classList.toggle("active", btn.dataset.view === name);
-  activeTab = name;
+const tabRenderers = {
+  overview: () => renderOverview(views.overview, mapResult, openSymbol),
+  tree: () => renderTree(views.tree, graphResult.symbols, openSymbol),
+  hotspots: () => renderHotspots(views.hotspots, mapResult.hotspots, openSymbol),
+  dead: () => renderDead(views.dead, mapResult.dead, openSymbol),
+  cycles: () => renderCycles(views.cycles, mapResult.cycles),
+  graph: () => renderGraph($("graph"), $("graph-legend"), graphResult, openSymbol),
+};
+
+function render() {
+  const entry = router.current();
+  const visible = entry.type === "symbol" ? "explain" : entry.name;
+  for (const [key, el] of Object.entries(views)) el.hidden = key !== visible;
+  updateChrome(entry);
+
+  if (entry.type === "symbol") return renderSymbol(entry.name);
+  if (mapResult && graphResult) tabRenderers[entry.name]?.();
 }
 
-function renderActiveTab() {
-  if (!mapResult || !graphResult) return;
-  switch (activeTab) {
-    case "overview":
-      renderOverview(views.overview, mapResult, explainSymbol);
-      break;
-    case "tree":
-      renderTree(views.tree, graphResult.symbols, explainSymbol);
-      break;
-    case "hotspots":
-      renderHotspots(views.hotspots, mapResult.hotspots, explainSymbol);
-      break;
-    case "dead":
-      renderDead(views.dead, mapResult.dead, explainSymbol);
-      break;
-    case "cycles":
-      renderCycles(views.cycles, mapResult.cycles);
-      break;
-    case "graph":
-      renderGraph(document.getElementById("graph"), document.getElementById("graph-legend"), graphResult, explainSymbol);
-      break;
+async function renderSymbol(name) {
+  message(views.explain, `Looking up ${name}…`);
+  try {
+    const data = await fetchExplain(name);
+    // A slow response mustn't overwrite a view the user already left.
+    const now = router.current();
+    if (now.type !== "symbol" || now.name !== name) return;
+    renderExplain(views.explain, data, openSymbol);
+  } catch (e) {
+    message(views.explain, `Couldn't explain "${name}": ${e.message}`);
   }
 }
 
 async function loadData() {
   try {
-    [mapResult, graphResult] = await Promise.all([getJson("/api/map"), getJson("/api/graph")]);
-    renderActiveTab();
+    [mapResult, graphResult] = await Promise.all([fetchMap(), fetchGraph()]);
+    render();
   } catch (e) {
-    views.overview.replaceChildren();
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = `Couldn't load the index: ${e.message}. Run \`idari index\` first, then reload.`;
-    views.overview.appendChild(p);
+    message(views.overview, `Couldn't load the index: ${e.message}. Run \`idari index\` first, then reload.`);
   }
 }
 
-async function explainSymbol(name) {
-  const trimmed = name.trim();
-  if (!trimmed) return;
-  if (activeTab !== "explain") lastTabBeforeExplain = activeTab;
-  showView("explain");
-  views.explain.replaceChildren();
-  const back = document.createElement("button");
-  back.className = "back";
-  back.textContent = "← back";
-  back.addEventListener("click", () => showView(lastTabBeforeExplain));
-  views.explain.appendChild(back);
-  try {
-    const data = await getJson(`/api/explain/${encodeURIComponent(trimmed)}`);
-    renderExplain(views.explain, data);
-  } catch (e) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = `Couldn't explain "${trimmed}": ${e.message}`;
-    views.explain.appendChild(p);
-  }
-}
-
-for (const btn of navItems) {
-  btn.addEventListener("click", () => {
-    showView(btn.dataset.view);
-    renderActiveTab();
-  });
-}
-
-document.getElementById("search-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  explainSymbol(document.getElementById("search").value);
+setupSearch({
+  form: $("search-form"),
+  input: $("search"),
+  list: $("suggestions"),
+  getSymbols: () => graphResult?.symbols,
+  onPick: openSymbol,
 });
 
+setupShortcuts({
+  focusSearch: () => {
+    $("search").focus();
+    $("search").select();
+  },
+  back: router.back,
+  forward: router.forward,
+});
+
+$("nav-back").addEventListener("click", router.back);
+$("nav-forward").addEventListener("click", router.forward);
+for (const btn of navItems) {
+  btn.addEventListener("click", () => router.push({ type: "tab", name: btn.dataset.view }));
+}
+
+render();
 loadData();

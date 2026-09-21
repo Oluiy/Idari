@@ -4,14 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Idari</title>
-  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/css/theme.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/views.css">
 </head>
 <body>
   <header>
     <span class="logo">Idari</span>
-    <form id="search-form">
-      <input id="search" type="search" placeholder="Explain a symbol…" autocomplete="off">
+    <div class="history">
+      <button id="nav-back" class="icon-btn" title="Back ( [ or Esc )" aria-label="Back" disabled>←</button>
+      <button id="nav-forward" class="icon-btn" title="Forward ( ] )" aria-label="Forward" disabled>→</button>
+    </div>
+    <form id="search-form" role="search">
+      <input id="search" type="search" placeholder="Search any function, class, method…  ( / )"
+             autocomplete="off" aria-autocomplete="list" aria-controls="suggestions">
+      <ul id="suggestions" role="listbox" hidden></ul>
     </form>
+    <div id="crumb"></div>
   </header>
   <div id="shell">
     <nav id="nav-rail">
@@ -21,6 +31,12 @@
       <button class="nav-item" data-view="dead">Dead code</button>
       <button class="nav-item" data-view="cycles">Cycles</button>
       <button class="nav-item" data-view="graph">Graph</button>
+      <div class="shortcut-hint">
+        <kbd>/</kbd> search<br>
+        <kbd>↑</kbd><kbd>↓</kbd> pick · <kbd>Enter</kbd> open<br>
+        <kbd>[</kbd> <kbd>]</kbd> back / forward<br>
+        <kbd>Esc</kbd> back
+      </div>
     </nav>
     <main>
       <section id="view-overview" class="view"></section>
