@@ -32,6 +32,35 @@
 .preview-list .name { cursor: pointer; overflow-wrap: anywhere; }
 .preview-list .name:hover { color: var(--accent); }
 .preview-list .count { white-space: nowrap; }
+.preview-list .count.outlier { color: var(--orange); font-weight: 600; }
+
+/* --- Design patterns (js/patterns/) --- */
+/* Category heading: Creational / Structural / Behavioural / Idioms. */
+.pattern-group {
+  margin: 1.2rem 0 0.6rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.pattern-card {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  border-radius: 8px;
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 0.75rem;
+  max-width: 50rem;
+}
+.pattern-card h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.pattern-members { line-height: 1.8; }
+.pattern-missing { color: var(--orange); }
 
 /* --- Module map (tree.js) --- */
 .tree-toolbar { display: flex; gap: 0.5rem; margin-bottom: 0.9rem; max-width: 60rem; }
