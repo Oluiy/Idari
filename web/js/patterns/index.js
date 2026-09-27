@@ -21,6 +21,7 @@ const EMPTY = {
   observers: [], dispatch: [], tables: [], resources: [],
 };
 
+/** The page: one section per pattern group, each with its cards. */
 export function renderPatterns(container, patterns, onSelect) {
   container.replaceChildren();
   pageHeader(container, {

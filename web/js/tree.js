@@ -8,10 +8,11 @@
 // on all three. Splitting on `.` alone (the old behavior) collapsed every
 // Go, JS and Rust path into a single flat node, which made the "map" a list.
 
-import { pageHeader } from "./ui.js";
+import { button, el, pageHeader } from "./ui.js";
 
 const SEPARATOR = /::|[./]/;
 
+/** Symbols as nested folders: `a.b.C` goes in a -> b, as C. */
 function buildTree(symbols) {
   const root = { children: new Map(), symbols: [] };
   for (const s of symbols) {
@@ -27,135 +28,111 @@ function buildTree(symbols) {
   return root;
 }
 
+/** Symbols in a folder and every folder inside it: the `(12)` beside its name. */
 function countAll(node) {
   let n = node.symbols.length;
   for (const child of node.children.values()) n += countAll(child);
   return n;
 }
 
-/// Highlights the matched substring without touching innerHTML — the text
-/// comes from indexed source, so it's built from text nodes only.
+/**
+ * Highlights the matched substring without touching innerHTML — the text
+ * comes from indexed source, so it's built from text nodes only.
+ */
 function highlighted(text, query) {
   const frag = document.createDocumentFragment();
-  if (!query) {
-    frag.append(text);
-    return frag;
-  }
-  const i = text.toLowerCase().indexOf(query);
+  const i = query ? text.toLowerCase().indexOf(query) : -1;
   if (i < 0) {
     frag.append(text);
     return frag;
   }
-  const mark = document.createElement("mark");
-  mark.textContent = text.slice(i, i + query.length);
-  frag.append(text.slice(0, i), mark, text.slice(i + query.length));
+  frag.append(text.slice(0, i), el("mark", null, text.slice(i, i + query.length)), text.slice(i + query.length));
   return frag;
 }
 
+/** One folder level: a collapsible row per sub-folder, then its own symbols. */
 function renderNode(node, depth, parentEl, onSelect, query, openAll) {
-  const keys = [...node.children.keys()].sort();
-  for (const key of keys) {
+  for (const key of [...node.children.keys()].sort()) {
     const child = node.children.get(key);
-    const details = document.createElement("details");
+    const details = el("details");
     // Top level open by default; everything open while filtering, so a
     // match is never hidden three collapsed levels down.
     details.open = openAll || depth === 0;
-
-    const summary = document.createElement("summary");
-    const seg = document.createElement("span");
-    seg.className = "seg";
-    seg.textContent = key;
-    const n = document.createElement("span");
-    n.className = "n";
-    n.textContent = `(${countAll(child)})`;
-    summary.append(seg, n);
-    details.appendChild(summary);
-
+    const summary = el("summary");
+    summary.append(el("span", "seg", key), el("span", "n", `(${countAll(child)})`));
+    details.append(summary);
     renderNode(child, depth + 1, details, onSelect, query, openAll);
-    parentEl.appendChild(details);
+    parentEl.append(details);
   }
 
   if (node.symbols.length > 0) {
-    const ul = document.createElement("ul");
-    const sorted = [...node.symbols].sort((a, b) => a.name.localeCompare(b.name));
-    for (const s of sorted) {
-      const li = document.createElement("li");
+    const ul = el("ul");
+    for (const s of [...node.symbols].sort((a, b) => a.name.localeCompare(b.name))) {
       // A real button, not a clickable <li>: reachable with Tab and
       // activated with Enter, which a bare list item never was.
-      const btn = document.createElement("button");
-      btn.className = "sym";
+      const btn = el("button", "sym");
       btn.title = s.qualified;
-      const dot = document.createElement("span");
-      dot.className = `dot kind-${s.kind}`;
-      const label = document.createElement("span");
-      label.appendChild(highlighted(s.name, query));
-      btn.append(dot, label);
+      const label = el("span");
+      label.append(highlighted(s.name, query));
+      btn.append(el("span", `dot kind-${s.kind}`), label);
       btn.addEventListener("click", () => onSelect(s.name));
-      li.appendChild(btn);
-      ul.appendChild(li);
+      const li = el("li");
+      li.append(btn);
+      ul.append(li);
     }
-    parentEl.appendChild(ul);
+    parentEl.append(ul);
   }
 }
 
+// Each colour, and what it's called in each language Idari reads (on hover).
+const LEGEND = [
+  ["Function", "function / method", "Code that does something when called. Python def, JS/TS function, Java/C# method, Go func, Rust fn."],
+  ["Class", "class / struct", "A type that groups data and the functions working on it. Python/JS/TS/Java/C# class or record, Go and Rust struct."],
+  ["Interface", "interface / trait", "A promise of which methods a type has, without the code. Java/C#/TS/Go interface, Rust trait. (Python has none: a Protocol or ABC shows as a class.)"],
+  ["Enum", "enum", "A fixed list of named choices (like Red, Green, Blue)."],
+  ["Const", "constant / field / property", "A named value: a constant, or a piece of data stored in a class or struct."],
+  ["TypeAlias", "type alias", "A new name for an existing type. TS type, Go type X Y, Rust type."],
+];
+
+/** The colour key under the toolbar. */
 function renderLegend() {
-  const legend = document.createElement("div");
-  legend.className = "legend";
-  for (const [kind, label] of [
-    ["Function", "function / method"],
-    ["Class", "class / struct"],
-    ["Interface", "interface / trait"],
-    ["Enum", "enum"],
-    ["Const", "constant / field / property"],
-    ["TypeAlias", "type alias"],
-  ]) {
-    const span = document.createElement("span");
-    const dot = document.createElement("span");
-    dot.className = `dot kind-${kind}`;
-    span.append(dot, document.createTextNode(label));
-    legend.appendChild(span);
+  const legend = el("div", "legend");
+  for (const [kind, label, tip] of LEGEND) {
+    const item = el("span");
+    item.title = tip;
+    item.append(el("span", `dot kind-${kind}`), label);
+    legend.append(item);
   }
   return legend;
 }
 
+/** The page: filter + expand/collapse buttons, the colour key, then the tree. */
 export function renderTree(container, symbols, onSelect) {
   container.replaceChildren();
   pageHeader(container, {
     title: "Browse code",
     sub: "Every module and what's defined in it, as a folder tree.",
-    howto: "Expand a module to see its classes and functions; click one to open it. Type in the filter to find something when you know part of its name.",
+    howto: "Each module is a file or folder. Expand it to see what's inside; the dot's colour says what each item is (hover a colour in the key for its name in your language). Click an item to open it.",
   });
 
   if (symbols.length === 0) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = "Nothing indexed yet — run `idari index` first.";
-    container.appendChild(p);
+    container.append(el("p", "muted", "Nothing indexed yet — run `idari index` first."));
     return;
   }
 
-  const toolbar = document.createElement("div");
-  toolbar.className = "tree-toolbar";
-  const filter = document.createElement("input");
-  filter.type = "search";
-  filter.className = "filter";
-  filter.placeholder = "Filter by name or path…";
-  const expand = document.createElement("button");
-  expand.className = "btn";
-  expand.textContent = "Expand all";
-  const collapse = document.createElement("button");
-  collapse.className = "btn";
-  collapse.textContent = "Collapse all";
-  toolbar.append(filter, expand, collapse);
-  container.append(toolbar, renderLegend());
-
-  const status = document.createElement("p");
-  status.className = "muted";
-  const tree = document.createElement("div");
+  const tree = el("div");
   tree.id = "tree";
-  container.append(status, tree);
+  const setAll = (open) => tree.querySelectorAll("details").forEach((d) => (d.open = open));
+  const filter = el("input", "filter");
+  filter.type = "search";
+  filter.placeholder = "Filter by name or path…";
+  const toolbar = el("div", "tree-toolbar");
+  toolbar.append(filter, button("Expand all", () => setAll(true)), button("Collapse all", () => setAll(false)));
+  const status = el("p", "muted");
+  container.append(toolbar, renderLegend(), status, tree);
 
-  function draw(openAll = false) {
+  // Redraws the tree with only the symbols matching the filter.
+  function draw() {
     const query = filter.value.trim().toLowerCase();
     const shown = query
       ? symbols.filter(
@@ -170,7 +147,7 @@ export function renderTree(container, symbols, onSelect) {
       status.textContent = `Nothing matches "${filter.value.trim()}".`;
       return;
     }
-    renderNode(buildTree(shown), 0, tree, onSelect, query, openAll || Boolean(query));
+    renderNode(buildTree(shown), 0, tree, onSelect, query, Boolean(query));
   }
 
   // Debounced: re-rendering a large repo's tree on every keystroke is
@@ -178,10 +155,8 @@ export function renderTree(container, symbols, onSelect) {
   let timer;
   filter.addEventListener("input", () => {
     clearTimeout(timer);
-    timer = setTimeout(() => draw(), 120);
+    timer = setTimeout(draw, 120);
   });
-  expand.addEventListener("click", () => tree.querySelectorAll("details").forEach((d) => (d.open = true)));
-  collapse.addEventListener("click", () => tree.querySelectorAll("details").forEach((d) => (d.open = false)));
 
   draw();
 }

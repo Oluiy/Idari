@@ -22,6 +22,7 @@ function familyRecipe(p) {
   return `To add one: ${steps.join(", then ")}.`;
 }
 
+/** A family: several types implementing or extending one base (Strategy, hierarchy). */
 export function familyCard(p, onSelect) {
   const lines = [linkList(p.members.map((m) => m.name), onSelect)];
   const f = p.factory;
@@ -49,6 +50,7 @@ export function familyCard(p, onSelect) {
   });
 }
 
+/** Observer: listeners that sign up to be told when something happens. */
 function observerCard(o, onSelect) {
   // Typed: a listener interface. Untyped: plain callbacks kept in a field.
   const audience = o.listener
@@ -65,6 +67,7 @@ function observerCard(o, onSelect) {
   });
 }
 
+/** Dispatch: a name or key picks which command runs. */
 function dispatchCard(d, onSelect) {
   const named = d.handler ? `${d.handler} ` : "";
   const layout = d.parent ? `, one module each under ${d.parent}` : "";
@@ -94,6 +97,7 @@ function dispatchCard(d, onSelect) {
   });
 }
 
+/** Every behavioural card for this repo, in page order. */
 export function behaviouralCards(p, onSelect) {
   return [
     ...p.families.filter((f) => f.kind !== "shared_interface").map((f) => familyCard(f, onSelect)),

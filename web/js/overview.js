@@ -5,17 +5,20 @@ import { bar, button, el, kindDot, sectionTitle, stat, symlink } from "./ui.js";
 
 const OUTLIER_RATIO = 3; // same rule as the CLI: 3x this repo's median file
 
+/** How many patterns were found, across every pattern type. */
 function patternCount(p) {
   if (!p) return 0;
   return ["families", "singletons", "builders", "adapters", "facades", "observers", "dispatch", "tables"]
     .reduce((n, key) => n + (p[key]?.length || 0), 0);
 }
 
+/** How many entry points the tour found, across all services. */
 function entryCount(tour) {
   return (tour?.services || []).reduce(
     (n, s) => n + s.groups.reduce((m, g) => m + g.entries.length, 0), 0);
 }
 
+/** The four numbered "what to look at next" cards, each opening a page. */
 function steps(go) {
   const list = [
     ["See where requests enter", "Every HTTP endpoint, handler and main, and the code each one runs.", "entry", "Open entry points"],
@@ -34,6 +37,7 @@ function steps(go) {
   return grid;
 }
 
+/** The top few most depended-on symbols, with a link to the full list. */
 function hotspotsCard(hotspots, onSelect, go) {
   const card = el("div", "card");
   card.append(el("h3", "card-title", "Most depended-on code"),
@@ -50,6 +54,7 @@ function hotspotsCard(hotspots, onSelect, go) {
   return card;
 }
 
+/** The largest files, flagging any far above this repo's usual size. */
 function filesCard({ largest_files: files = [], median_file_lines: median }) {
   const card = el("div", "card");
   card.append(el("h3", "card-title", "Largest files"),
@@ -67,6 +72,7 @@ function filesCard({ largest_files: files = [], median_file_lines: median }) {
   return card;
 }
 
+/** The page: headline numbers, the four steps, then the two summary cards. */
 export function renderOverview(container, { map, tour }, onSelect, go) {
   container.replaceChildren();
   const hero = el("div", "hero");

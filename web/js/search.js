@@ -3,6 +3,8 @@
 // it works offline. Not needing a symbol's exact name is the point — not
 // knowing the name is usually *why* someone is searching.
 
+import { el, kindDot } from "./ui.js";
+
 const MIN_QUERY = 2;
 const MAX_SUGGESTIONS = 8;
 const SCAN_CAP = 400; // enough candidates to rank well without scanning a huge repo twice
@@ -34,33 +36,28 @@ function rank(symbols, query) {
 export function setupSearch({ form, input, list, getSymbols, onPick }) {
   let active = -1;
 
+  // Closes the suggestion list.
   function hide() {
     list.hidden = true;
     active = -1;
   }
 
+  // Opens the chosen symbol and clears the box.
   function pick(name) {
     hide();
     input.value = "";
     onPick(name);
   }
 
+  // Fills the list: a kind dot, the name, and where it lives, per match.
   function show(symbols) {
     list.replaceChildren();
     active = -1;
     if (symbols.length === 0) return hide();
     for (const s of symbols) {
-      const li = document.createElement("li");
+      const li = el("li");
       li.dataset.name = s.name;
-      const dot = document.createElement("span");
-      dot.className = `dot kind-${s.kind}`;
-      const name = document.createElement("span");
-      name.className = "s-name";
-      name.textContent = s.name;
-      const qual = document.createElement("span");
-      qual.className = "s-qual";
-      qual.textContent = s.qualified;
-      li.append(dot, name, qual);
+      li.append(kindDot(s.kind), el("span", "s-name", s.name), el("span", "s-qual", s.qualified));
       li.addEventListener("mousedown", (e) => {
         e.preventDefault(); // beat the input's blur, which would hide the list first
         pick(s.name);
@@ -70,15 +67,17 @@ export function setupSearch({ form, input, list, getSymbols, onPick }) {
     list.hidden = false;
   }
 
+  // Re-ranks against what's typed now.
   function refresh() {
     show(rank(getSymbols() || [], input.value.trim()));
   }
 
+  // Moves the keyboard highlight down (1) or up (-1), wrapping around.
   function move(delta) {
     const items = [...list.children];
     if (items.length === 0) return;
     active = (active + delta + items.length) % items.length;
-    items.forEach((el, i) => el.classList.toggle("active", i === active));
+    items.forEach((item, i) => item.classList.toggle("active", i === active));
     items[active].scrollIntoView({ block: "nearest" });
   }
 

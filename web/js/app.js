@@ -33,9 +33,12 @@ const navItems = [...document.querySelectorAll(".nav-item")];
 const data = { map: null, graph: null, tour: null, routes: null };
 
 const router = createRouter(render);
+// The two ways to move: open a symbol's page, or a page from the side bar.
 const openSymbol = (name) => router.push({ type: "symbol", name });
 const go = (page) => router.push({ type: "tab", name: page });
 
+// Page name -> how to draw it. To add a page: a <section id="view-NAME"> and
+// a nav button in index.html, its name in PAGES, and a line here.
 const pages = {
   overview: () => renderOverview(views.overview, data, openSymbol, go),
   entry: () => renderEntry(views.entry, data.tour, openSymbol),
@@ -48,10 +51,12 @@ const pages = {
   cycles: () => renderCycles(views.cycles, data.map.cycles),
 };
 
+/** Replaces a page with one line of text (loading, or an error). */
 function message(container, text) {
   container.replaceChildren(el("p", "muted", text));
 }
 
+/** Shows the page the router is on: hides the others, updates the nav. */
 function render() {
   const entry = router.current();
   if (entry.type === "tab" && !PAGES.includes(entry.name)) entry.name = "overview"; // unknown #/page
@@ -69,6 +74,7 @@ function render() {
   else message(views[visible], "Loading the index…");
 }
 
+/** Fetches one symbol's details and draws its page. */
 async function showSymbol(name) {
   message(views.symbol, `Looking up ${name}…`);
   try {
@@ -82,6 +88,7 @@ async function showSymbol(name) {
   }
 }
 
+/** Fetches everything the pages need, once, then draws the current page. */
 async function load() {
   try {
     [data.map, data.graph] = await Promise.all([fetchMap(), fetchGraph()]);
@@ -109,6 +116,7 @@ setupShortcuts({
   back: router.back,
   forward: router.forward,
 });
+
 /**
  * The tour's example function: one a beginner can read. Its name is
  * unique (no "pick one of 6"), and it has both callers and callees through

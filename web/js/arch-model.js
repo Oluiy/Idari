@@ -17,6 +17,7 @@ const SEPARATOR = /::|[./]/;
 const MIN_GROUPS = 4;
 const MAX_DEPTH = 6;
 
+/** A module path's parts: `crate::a::b` or `app.services.x` -> its names. */
 const segments = (path) => (path ? path.split(SEPARATOR).filter(Boolean) : ["(root)"]);
 
 /** Most boxes the default view shows; "More detail" goes further. */
@@ -43,6 +44,10 @@ export function defaultDepth(graph) {
   return best.depth;
 }
 
+/**
+ * The diagram at one level of detail: `groups` (the boxes, each with the
+ * boxes it uses and is used by) and `columns` (the boxes, layer by layer).
+ */
 export function buildModel({ symbols, edges }, depth) {
   const groupOf = new Map();
   const groups = new Map();

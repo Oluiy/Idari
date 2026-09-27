@@ -1,23 +1,11 @@
 // Small DOM helpers shared by every pattern card.
 
-import { pathLabel } from "../ui.js";
+import { el, pathLabel, symlink } from "../ui.js";
 
-export function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+// One copy of each building block: the pattern cards use ui.js's.
+export { el, symlink };
 
-// A clickable symbol name: opens it in the Explain view.
-export function symlink(name, onSelect) {
-  const btn = el("button", "symlink", name);
-  btn.type = "button";
-  btn.addEventListener("click", () => onSelect(name));
-  return btn;
-}
-
-// A comma-separated line of symlinks, optionally with a prefix.
+/** A comma-separated line of clickable names, with an optional prefix. */
 export function linkList(names, onSelect, prefix = "") {
   const line = el("div", "pattern-members");
   if (prefix) line.append(prefix);

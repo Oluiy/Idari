@@ -3,6 +3,7 @@
 
 import { bar, chip, el, empty, kindDot, kindLabel, pageHeader, pathLabel, plural, symlink } from "./ui.js";
 
+/** Hotspots: the most depended-on symbols, ranked, each with a bar. */
 export function renderHotspots(container, hotspots, onSelect) {
   container.replaceChildren();
   pageHeader(container, {
@@ -28,6 +29,7 @@ export function renderHotspots(container, hotspots, onSelect) {
   container.append(card);
 }
 
+/** Possibly unused: symbols with no detected use, grouped by file. */
 export function renderDead(container, dead, onSelect) {
   container.replaceChildren();
   pageHeader(container, {
@@ -61,6 +63,7 @@ export function renderDead(container, dead, onSelect) {
   container.append(grid);
 }
 
+/** Cycles: groups of modules that depend on each other in a loop. */
 export function renderCycles(container, cycles) {
   container.replaceChildren();
   pageHeader(container, {

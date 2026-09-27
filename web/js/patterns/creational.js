@@ -3,6 +3,7 @@
 
 import { card, el, symlink, where } from "./dom.js";
 
+/** Factory: one function that decides which class to create. */
 function factoryCard(f, onSelect) {
   const fac = f.factory;
   return card({
@@ -14,6 +15,7 @@ function factoryCard(f, onSelect) {
   });
 }
 
+/** Singleton: a type with exactly one shared instance. */
 function singletonCard(s, onSelect) {
   // Lazy: created on first use by a function. Eager: held by a constant.
   const how = s.lazy
@@ -28,6 +30,7 @@ function singletonCard(s, onSelect) {
   });
 }
 
+/** Builder: an object assembled step by step, then built. */
 function builderCard(b, onSelect) {
   const start = b.created_by ? `start with ${b.created_by.name}, ` : "";
   const finish = b.finishers.length ? b.finishers.join(", ") : "—";
@@ -39,6 +42,7 @@ function builderCard(b, onSelect) {
   });
 }
 
+/** Every creational card for this repo, in page order. */
 export function creationalCards(p, onSelect) {
   return [
     ...p.families.filter((f) => f.factory).map((f) => factoryCard(f, onSelect)),

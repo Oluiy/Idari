@@ -1,7 +1,12 @@
 // Building blocks every page uses, so pages read as "what's on it", not DOM
 // plumbing. Text always goes in via textContent (never innerHTML): symbol
 // names and docs come from indexed source, which isn't trusted content.
+//
+// Styling: JS only sets class names (`el("p", "muted", …)`); every style is
+// in web/css/. To restyle something, search web/css/ for its class. Which
+// file holds which classes: CONTRIBUTING.md, "Changing how the web UI looks".
 
+/** A new element with an optional class and text: `el("div", "card", "Hi")`. */
 export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -29,10 +34,12 @@ export function pageHeader(container, { title, sub, howto, actions = [] }) {
   }
 }
 
+/** A heading that starts a section within a page. */
 export function sectionTitle(text) {
   return el("h2", "section-title", text);
 }
 
+/** A button that runs `onClick`; `variant` adds a style (e.g. "primary"). */
 export function button(text, onClick, variant = "") {
   const b = el("button", `btn ${variant}`.trim(), text);
   b.type = "button";
@@ -40,6 +47,7 @@ export function button(text, onClick, variant = "") {
   return b;
 }
 
+/** A big number with a label under it; clickable when `onClick` is given. */
 export function stat(value, label, tone, onClick) {
   const card = el("div", `card stat ${tone || ""}`.trim());
   card.append(el("div", "stat-value", String(value)), el("div", "stat-label", label));
@@ -58,12 +66,14 @@ export function empty(title, text, icon = "✓") {
   return box;
 }
 
+/** The coloured dot for a symbol kind (colours: `.kind-*` in components.css). */
 export function kindDot(kind) {
   const dot = el("span", `dot kind-${kind}`);
   dot.title = kindLabel(kind);
   return dot;
 }
 
+/** "TypeAlias" -> "type alias". */
 export function kindLabel(kind) {
   return (kind || "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 }
@@ -80,6 +90,7 @@ export function symlink(name, onSelect, label = name) {
   return b;
 }
 
+/** A small rounded tag; `tone` is green, amber, red or blue. */
 export function chip(text, tone = "") {
   return el("span", `chip ${tone ? `chip-${tone}` : ""}`.trim(), text);
 }
@@ -94,6 +105,7 @@ export function confidenceChip(confidence) {
   return c;
 }
 
+/** A span from the API as `file:line`. */
 export function location(span) {
   return span ? `${span.file}:${span.start_line}` : "";
 }

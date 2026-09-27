@@ -7,9 +7,10 @@ import { drawLinks, keepDrawn } from "./links.js";
 import { chip, confidenceChip, el, kindDot, kindLabel, location, pageHeader, plural } from "./ui.js";
 
 const SHOWN = 10; // boxes per side before "show all"
+// Exact > Likely > Guess, so the weakest link to a box is the one shown.
 const rank = (c) => (c === "Exact" ? 2 : c === "Likely" ? 1 : 0);
 
-let observer;
+let observer; // redraws the lines when the layout changes size
 
 /** Several call sites to one target are one box with a count; the weakest confidence wins. */
 function dedupe(edges) {
@@ -48,6 +49,7 @@ function httpRows(links, incoming) {
   });
 }
 
+/** One box in the diagram: kind dot, name, tags, and how it's linked. Click to open. */
 function flowNode({ edge, other, count }, onSelect) {
   const node = el("div", "node");
   const row = el("div", "node-row");
@@ -67,6 +69,10 @@ function flowNode({ edge, other, count }, onSelect) {
   return node;
 }
 
+/**
+ * A column of boxes ("Called by" / "Calls"), SHOWN at first with a
+ * "Show all" button; `nodesOut` collects the boxes so lines can be drawn.
+ */
 function column(title, rows, onSelect, nodesOut, emptyText) {
   const col = el("div", "column");
   col.append(el("div", "column-title", `${title} (${rows.length})`));
@@ -92,6 +98,7 @@ function column(title, rows, onSelect, nodesOut, emptyText) {
   return col;
 }
 
+/** The side card: full name, where it's defined, signature, doc, side effects. */
 function details(m) {
   const s = m.symbol;
   const card = el("aside", "card side-panel symbol-card");
@@ -109,8 +116,7 @@ function details(m) {
   row("Doc", s.doc);
   card.append(kv);
   if (m.effects.length) {
-    const fx = el("div");
-    fx.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:14px";
+    const fx = el("div", "chip-row");
     for (const e of m.effects) {
       const c = chip(e.via ? `${e.effect} (via ${e.via.split(/[./:]/).pop()})` : e.effect, "amber");
       c.title = e.via ? `Through ${e.via}` : "Done directly here";
@@ -122,6 +128,7 @@ function details(m) {
   return card;
 }
 
+/** One symbol's page: callers → it → callees, lines between, and the side card. */
 function renderMatch(target, m, onSelect) {
   observer?.disconnect();
   target.replaceChildren();
@@ -160,6 +167,7 @@ function renderMatch(target, m, onSelect) {
   diagram.addEventListener("relayout", () => requestAnimationFrame(draw));
 }
 
+/** The page for a searched name; tabs when several symbols share it. */
 export function renderSymbol(container, data, onSelect) {
   container.replaceChildren();
   if (!data.matches.length) {

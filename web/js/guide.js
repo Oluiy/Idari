@@ -97,6 +97,7 @@ export function setupGuide({ button, go, openExample }) {
   if (!localStorage.getItem(SEEN_KEY)) setTimeout(() => start(go, openExample), 600);
 }
 
+/** Runs the walkthrough from step 1: dims the page and points at each target. */
 function start(go, openExample) {
   localStorage.setItem(SEEN_KEY, "1");
   let i = 0;
@@ -121,12 +122,14 @@ function start(go, openExample) {
   document.addEventListener("keydown", onKey, true);
   addEventListener("resize", onResize);
 
+  // Ends the walkthrough and removes everything it added.
   function close() {
     [blocker, spot, card, arrow].forEach((n) => n.remove());
     document.removeEventListener("keydown", onKey, true);
     removeEventListener("resize", onResize);
   }
 
+  // One step forward (1) or back (-1); past the last step closes it.
   function move(delta) {
     const next = i + delta;
     if (next < 0) return;
@@ -135,6 +138,7 @@ function start(go, openExample) {
     show();
   }
 
+  // Opens the step's page, waits for its target to appear, then shows the card.
   async function show() {
     const step = STEPS[i];
     if (step.page === "symbol") {
@@ -148,6 +152,7 @@ function start(go, openExample) {
     place();
   }
 
+  // The step's text, progress dots, and Back / Next / Skip.
   function renderCard(step) {
     card.replaceChildren();
     const dots = el("div", "guide-dots");

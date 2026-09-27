@@ -4,6 +4,7 @@
 import { card, confidenceBadge, el, linkList, symlink, where } from "./dom.js";
 import { familyCard } from "./behavioural.js";
 
+/** Table-driven: a list of rows the code loops over instead of repeating code. */
 function tableCard(t, onSelect) {
   const tables = el("div", "pattern-members");
   t.tables.forEach(([table, n], i) => {
@@ -25,6 +26,7 @@ function tableCard(t, onSelect) {
   });
 }
 
+/** Scoped resources: types that clean up after themselves (RAII, `Drop`, `Dispose`). */
 function resourcesCard(resources, onSelect) {
   const lines = resources.map((r) => {
     const line = el("div", "field");
@@ -42,6 +44,7 @@ function resourcesCard(resources, onSelect) {
   });
 }
 
+/** Every idiom card for this repo, in page order. */
 export function idiomCards(p, onSelect) {
   return [
     // Shared interfaces: a shape to follow, nothing swaps between them.

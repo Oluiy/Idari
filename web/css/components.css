@@ -61,8 +61,7 @@
 .card-title { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
 .grid { display: grid; gap: var(--gap); align-items: start; }
 .card { min-width: 0; overflow-wrap: anywhere; }
-.count-pill { white-space: nowrap; }
-.path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count-pill { white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--text-2); }
 .grid-auto { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1100px) { .grid-2 { grid-template-columns: 1fr; } }
@@ -125,7 +124,7 @@
 .mono { font-family: var(--mono); font-size: 12.5px; }
 .muted { color: var(--text-2); }
 .faint { color: var(--text-3); }
-.path { font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+.path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--text-3); }
 
 /* Row lists */
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -162,3 +161,10 @@ input[type="search"].filter {
   outline: none;
 }
 input[type="search"].filter:focus { border-color: var(--green-line); }
+
+/* Small layout helpers the pages share (instead of inline styles in JS). */
+.page-filter { margin-bottom: 24px; }   /* a page's filter box, above its cards */
+.page-stats { margin-bottom: 16px; }    /* a row of stat cards at the top of a page */
+.back-btn { margin-bottom: 12px; }      /* "← All modules" in a side panel */
+.inline-row { display: inline-flex; align-items: center; gap: 8px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }

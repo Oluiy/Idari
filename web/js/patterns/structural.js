@@ -3,6 +3,7 @@
 
 import { card, linkList, symlink, where } from "./dom.js";
 
+/** Adapter: a type that makes one interface fit another. */
 function adapterCard(a, onSelect) {
   return card({
     label: "adapter",
@@ -13,6 +14,7 @@ function adapterCard(a, onSelect) {
   });
 }
 
+/** Facade: one simple entry in front of several parts. */
 function facadeCard(f, onSelect) {
   return card({
     label: "facade",
@@ -24,6 +26,7 @@ function facadeCard(f, onSelect) {
   });
 }
 
+/** Every structural card for this repo, in page order. */
 export function structuralCards(p, onSelect) {
   return [
     ...p.adapters.map((a) => adapterCard(a, onSelect)),

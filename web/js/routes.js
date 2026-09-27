@@ -19,6 +19,7 @@ function end(row, onSelect) {
   return box;
 }
 
+/** The middle of a row: method chip and address. */
 function request(method, path) {
   const box = el("div", "route-request");
   box.append(chip(method || "ANY", method === "GET" ? "green" : "amber"), el("span", "mono", path === "{}" ? "(URL built in code)" : path));
@@ -28,6 +29,7 @@ function request(method, path) {
 /** Same route: one handler row. */
 const sameRow = (a, b) => a.symbol === b.symbol && a.file === b.file && a.line === b.line;
 
+/** One route: its callers (tagged http) → request → handler. */
 function routeRow(route, links, onSelect) {
   const row = el("div", "route-row");
   const callers = el("div", "route-callers");
@@ -48,6 +50,7 @@ function routeRow(route, links, onSelect) {
   return row;
 }
 
+/** A card per backend file: column titles, then a row per route in it. */
 function fileCard(file, routes, report, onSelect) {
   const card = el("div", "card");
   const head = el("div", "entry-group-head");
@@ -62,6 +65,7 @@ function fileCard(file, routes, report, onSelect) {
   return card;
 }
 
+/** Requests that reach no route in this repo, listed first so they get checked. */
 function unmatchedCard(calls, onSelect) {
   const card = el("div", "card route-unmatched");
   card.append(
@@ -76,6 +80,7 @@ function unmatchedCard(calls, onSelect) {
   return card;
 }
 
+/** The page: counts, a filter, unmatched calls, then a card per backend file. */
 export function renderRoutes(container, report, onSelect) {
   container.replaceChildren();
   pageHeader(container, {
@@ -88,15 +93,14 @@ export function renderRoutes(container, report, onSelect) {
   if (!routes.length && !unmatched.length) {
     container.append(empty(
       "No HTTP routes or calls found in this code.",
-      "Idari looks for routes in C# (ASP.NET [HttpGet], app.MapGet), Java (Spring @GetMapping), Python (FastAPI/Flask @router.get), JavaScript/TypeScript (Express app.get, NestJS @Get), Go (http.HandleFunc, gin/echo r.GET) and Rust (axum .route), and for requests like fetch, axios, HttpClient and requests.get. A project without a web server (a CLI or library) has none. If you just upgraded Idari, run `idari index --full` once.",
+      "Idari looks for routes in C# (ASP.NET [HttpGet], app.MapGet), Java (Spring @GetMapping), Python (FastAPI/Flask @router.get), JavaScript/TypeScript (Express app.get, NestJS @Get), Go (http.HandleFunc, gin/echo r.GET) and Rust (axum .route), and for requests like fetch, axios, HttpClient and requests.get. A project without a web server (a CLI or library) has none. If the index is old, run `idari index` to refresh it.",
       "○",
     ));
     return;
   }
 
   const connected = routes.filter((r) => report.links.some((l) => sameRow(l.route, r))).length;
-  const stats = el("div", "stats");
-  stats.style.marginBottom = "16px";
+  const stats = el("div", "stats page-stats");
   stats.append(
     stat(routes.length, "routes the backend serves"),
     stat(connected, "called from code in this repo", "good"),
@@ -107,14 +111,14 @@ export function renderRoutes(container, report, onSelect) {
     note.append(el("span", null, "Nothing in this repo calls these routes: the frontend (web or mobile app) probably lives in another repo. The list is still this backend's full API."));
   }
 
-  const filter = el("input", "filter");
+  const filter = el("input", "filter page-filter");
   filter.type = "search";
   filter.placeholder = "Filter by address, function or file…";
-  filter.style.marginBottom = "24px";
   const body = el("div");
   container.append(stats, note, filter, body);
 
   const text = (r) => `${r.method} ${r.path} ${r.name} ${r.file}`.toLowerCase();
+  // Redraws the cards, keeping only routes and calls that match the filter.
   function draw() {
     const q = filter.value.trim().toLowerCase();
     body.replaceChildren();

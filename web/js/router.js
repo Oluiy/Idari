@@ -6,6 +6,7 @@
 // The current place is mirrored in the URL (`#/architecture`,
 // `#/symbol/GetUser`), so a reload keeps it and a link can be shared.
 
+/** `#/symbol/GetUser` -> { type: "symbol", name: "GetUser" }; `#/cycles` -> a page. */
 function fromHash(hash) {
   const [, type, ...rest] = hash.split("/");
   if (type === "symbol" && rest.length) return { type: "symbol", name: decodeURIComponent(rest.join("/")) };
@@ -13,10 +14,12 @@ function fromHash(hash) {
   return { type: "tab", name: "overview" };
 }
 
+/** The reverse of `fromHash`. */
 function toHash(entry) {
   return entry.type === "symbol" ? `#/symbol/${encodeURIComponent(entry.name)}` : `#/${entry.name}`;
 }
 
+/** The history; calls `onChange` after every move so the app redraws. */
 export function createRouter(onChange) {
   let entries = [fromHash(location.hash)];
   let cursor = 0;
@@ -27,6 +30,7 @@ export function createRouter(onChange) {
     onChange();
   };
 
+  // Goes somewhere new, dropping any "forward" places (like a browser).
   function push(entry) {
     const now = current();
     if (now.type === entry.type && now.name === entry.name) return; // no duplicate entries
@@ -36,6 +40,7 @@ export function createRouter(onChange) {
     changed();
   }
 
+  // Back (-1) or forward (1) through places already visited.
   function go(delta) {
     const next = cursor + delta;
     if (next < 0 || next >= entries.length) return;

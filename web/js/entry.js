@@ -6,6 +6,7 @@ import { chip, el, empty, pageHeader, pathLabel, plural, symlink } from "./ui.js
 // "AdminService.GetAllSales" -> open "GetAllSales" (explain looks up by name).
 const methodOf = (qualified) => qualified.split(".").pop();
 
+/** One entry point: its trigger, its name, then what it calls and touches. */
 function entryRow(e, onSelect) {
   const row = el("div", "entry");
   row.append(chip(e.trigger, e.trigger.startsWith("Http") ? "green" : "amber"));
@@ -37,6 +38,7 @@ function entryRow(e, onSelect) {
   return row;
 }
 
+/** A card per controller/file: its entry points, one row each. */
 function groupCard(g, onSelect) {
   const card = el("div", "card");
   const head = el("div", "entry-group-head");
@@ -48,6 +50,7 @@ function groupCard(g, onSelect) {
   return card;
 }
 
+/** The page: a filter, then each service's cards. */
 export function renderEntry(container, tour, onSelect) {
   container.replaceChildren();
   pageHeader(container, {
@@ -62,13 +65,13 @@ export function renderEntry(container, tour, onSelect) {
     return;
   }
 
-  const filter = el("input", "filter");
+  const filter = el("input", "filter page-filter");
   filter.type = "search";
   filter.placeholder = "Filter by endpoint, controller or service…";
-  filter.style.marginBottom = "24px";
   const body = el("div");
   container.append(filter, body);
 
+  // Redraws the services, keeping only entries that match the filter.
   function draw() {
     const q = filter.value.trim().toLowerCase();
     body.replaceChildren();
