@@ -1,162 +1,120 @@
-/* Per-view styles, one section per view module (overview.js, lists.js,
- * tree.js, graph.js, explain.js).
- */
+/* Page-specific styles: overview, entry points, patterns, browse, lists,
+ * symbol details. Diagrams live in diagrams.css. */
 
-/* --- Overview + lists (overview.js, lists.js) --- */
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1.5rem;
-  max-width: 48rem;
-}
-.stat-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.9rem 1rem;
-}
-.stat-card .value { font-size: 1.6rem; font-weight: 700; }
-.stat-card .label { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.15rem; }
-.stat-card.warn .value { color: var(--orange); }
-.stat-card.danger .value { color: var(--red); }
-
-.preview-list { list-style: none; margin: 0; padding: 0; max-width: 44rem; }
-.preview-list li {
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
+/* Overview */
+.hero {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
-}
-.preview-list .name { cursor: pointer; overflow-wrap: anywhere; }
-.preview-list .name:hover { color: var(--accent); }
-.preview-list .count { white-space: nowrap; }
-.preview-list .count.outlier { color: var(--orange); font-weight: 600; }
-
-/* --- Design patterns (js/patterns/) --- */
-/* Category heading: Creational / Structural / Behavioural / Idioms. */
-.pattern-group {
-  margin: 1.2rem 0 0.6rem;
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.pattern-card {
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  border-radius: 8px;
-  padding: 0.9rem 1.1rem;
-  margin-bottom: 0.75rem;
-  max-width: 50rem;
-}
-.pattern-card h3 {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
-  margin: 0 0 0.5rem;
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-.pattern-members { line-height: 1.8; }
-.pattern-missing { color: var(--orange); }
-
-/* --- Module map (tree.js) --- */
-.tree-toolbar { display: flex; gap: 0.5rem; margin-bottom: 0.9rem; max-width: 60rem; }
-.tree-toolbar input {
-  flex: 1;
-  padding: 0.4rem 0.6rem;
+  gap: 24px;
+  padding: 28px 32px;
+  margin-bottom: 24px;
+  border-radius: 14px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  background:
+    radial-gradient(900px 240px at 0% 0%, rgba(34, 197, 94, 0.14), transparent 60%),
+    radial-gradient(600px 200px at 100% 100%, rgba(245, 184, 61, 0.08), transparent 60%),
+    var(--surface);
+}
+.hero h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+.hero p { margin: 6px 0 0; color: var(--text-2); max-width: 720px; }
+
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.step { display: flex; flex-direction: column; gap: 6px; }
+.step .card-title, .step p { margin: 0; }
+.step-num {
+  width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-weight: 700; font-size: 13px;
+  color: #031a0b; background: var(--green);
+}
+.step-go { margin-top: auto; color: var(--green); font-weight: 600; font-size: 13px; }
+
+.count-pill { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
+.bar { position: relative; height: 6px; width: 120px; background: var(--surface-3); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
+.bar > span { position: absolute; inset: 0 auto 0 0; background: var(--green); border-radius: 6px; }
+.bar.amber > span { background: var(--amber); }
+
+/* Entry points */
+.service { margin-bottom: 36px; }
+.service-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.service-head h2 { margin: 0; font-size: 18px; }
+.entry-group-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.entry-group-head > div { min-width: 0; }
+.entry-group-head .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.service .grid-auto { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); }
+.entry > * { min-width: 0; }
+.reach-item { display: inline-flex; max-width: 100%; min-width: 0; white-space: nowrap; }
+.reach-item .symlink { overflow: hidden; text-overflow: ellipsis; }
+.reach-item .arrow { margin-right: 5px; }
+.entry { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+.entry-trigger { grid-row: span 2; align-self: start; }
+.entry-reach { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12.5px; color: var(--text-2); }
+.arrow { color: var(--text-3); }
+
+/* Patterns */
+.pattern-group-title { display: flex; align-items: baseline; gap: 10px; margin: 32px 0 14px; }
+.pattern-group-title h2 { margin: 0; font-size: 18px; }
+.pattern-group-title:first-of-type { margin-top: 0; }
+.pattern-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; align-items: start; }
+.pattern-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+/* The definition's location: its own line under the title, cut with "…". */
+.pattern-card h3 .path { display: block; max-width: 100%; margin-top: 2px; font-weight: 400; }
+/* Locations inside a sentence ("chosen by X at …"): wrap instead. */
+.pattern-card .field .path { display: inline; margin-left: 4px; white-space: normal; overflow-wrap: anywhere; }.pattern-card h3 { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.7; }
+.pattern-card h3 .badge:first-child { color: #031a0b; background: var(--green); border-color: var(--green); font-weight: 600; margin-right: 4px; }
+.pattern-card .field { font-size: 13px; color: var(--text-2); }
+.pattern-card .field.muted {
+  margin-top: 4px; padding: 8px 10px;
+  background: var(--amber-soft); border-radius: var(--radius-sm);
   color: var(--text);
 }
-.tree-toolbar button {
-  all: unset;
-  cursor: pointer;
-  padding: 0.4rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 0.85rem;
-}
-.tree-toolbar button:hover { background: var(--bg-hover); }
+.pattern-members { font-size: 13px; line-height: 1.8; }
+.pattern-missing { color: var(--amber) !important; }
 
-#tree { max-width: 60rem; font-size: 0.9rem; }
-#tree details { border-left: 1px solid var(--border); margin-left: 0.5rem; }
-#tree summary {
-  cursor: pointer;
-  padding: 0.3rem 0.5rem;
-  list-style: none;
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-  border-radius: 4px;
-}
-#tree summary::-webkit-details-marker { display: none; }
-#tree summary:hover { background: var(--bg-hover); }
-#tree summary .seg { font-weight: 600; }
-#tree summary .n { color: var(--text-muted); font-size: 0.8rem; }
-#tree ul { list-style: none; margin: 0 0 0 1.25rem; padding: 0.15rem 0; }
+/* Browse code (module tree) */
+.tree-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; font-size: 12px; color: var(--text-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+#tree { columns: 2 360px; column-gap: 32px; }
+#tree > details { break-inside: avoid; }
+#tree details { margin: 2px 0; }
+#tree details details { margin-left: 16px; border-left: 1px solid var(--border); padding-left: 8px; }
+#tree summary { cursor: pointer; padding: 4px 6px; border-radius: 4px; list-style: none; }
+#tree summary::before { content: "▸ "; color: var(--text-3); }
+#tree details[open] > summary::before { content: "▾ "; }
+#tree summary:hover { background: var(--surface-2); }
+#tree .seg { font-weight: 600; }
+#tree .n { margin-left: 6px; color: var(--text-3); font-size: 12px; }
+#tree ul { list-style: none; margin: 2px 0 6px 18px; padding: 0; }
 #tree .sym {
-  all: unset;
-  box-sizing: border-box;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.2rem 0.5rem;
-  border-radius: 4px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 3px 6px; background: none; border: none; border-radius: 4px;
+  color: var(--text-2); cursor: pointer; text-align: left;
 }
-#tree .sym:hover { background: var(--bg-hover); color: var(--accent); }
-#tree .sym:focus-visible { outline: 2px solid var(--accent); }
+#tree .sym:hover { background: var(--green-soft); color: var(--text); }
 
-/* --- Graph (graph.js) --- */
-#graph { width: 100%; height: calc(100vh - 8rem); }
-.node circle { stroke: var(--bg); stroke-width: 1.5; cursor: pointer; }
-.node:hover circle { stroke: var(--text); }
+/* Cycles */
+.cycle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-/* --- Explain (explain.js) --- */
-.ambiguous { font-weight: 600; }
-.symbol-card {
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  border-radius: 8px;
-  padding: 1rem 1.25rem;
-  margin-bottom: 1rem;
-  max-width: 50rem;
-}
-.symbol-card h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0 0 0.4rem;
-  font-family: var(--mono);
-  font-size: 1rem;
-}
-.symbol-card h4 { font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); margin: 0.8rem 0 0.3rem; }
-.symbol-card .loc { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.6rem; }
-.qualified { color: var(--text-muted); font-family: var(--mono); font-size: 0.8rem; overflow-wrap: anywhere; margin-bottom: 0.3rem; }
-.field { margin: 0.4rem 0; }
+/* Symbol details panel */
+.symbol-card h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.kv { display: grid; gap: 2px; margin-top: 16px; font-size: 13px; }
+.kv dt { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; margin-top: 10px; }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.match-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.match-tab { cursor: pointer; }
+.match-tab.active { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
+.note { margin-top: 10px; font-size: 12.5px; color: var(--amber); }
 
-.edge-list li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem 0;
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-.edge-kind { color: var(--text-muted); font-size: 0.78rem; min-width: 5.5rem; }
-.symlink {
-  all: unset;
-  cursor: pointer;
-  color: var(--accent);
-  font-family: var(--mono);
-  font-size: 0.86rem;
-  overflow-wrap: anywhere;
-}
-.symlink:hover { text-decoration: underline; }
-.symlink:focus-visible { outline: 2px solid var(--accent); border-radius: 3px; }
+/* Frontend ↔ backend (routes.js): caller → request → handler, one row per route. */
+.route-row { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1.1fr) 16px minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.route-head { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 0; }
+.route-callers { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.route-end { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.route-end .path, .route-end .symlink { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-tags { display: flex; gap: 6px; margin-top: 2px; }
+.route-request { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.route-request .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-arrow { color: var(--blue); text-align: center; }
+.route-unmatched { margin-bottom: var(--gap); }

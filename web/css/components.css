@@ -1,42 +1,164 @@
-/* Small reusable pieces shared by several views: text helpers, the
- * symbol-kind color dots, the legend, and pill badges.
- */
-.muted { color: var(--text-muted); font-size: 0.9rem; }
-.mono { font-family: var(--mono); font-size: 0.88rem; }
-.count { color: var(--text-muted); font-size: 0.8rem; }
-.list { list-style: none; margin: 0; padding: 0; }
+/* Components shared by every page: buttons, page header, cards, chips,
+ * badges, lists. Built by js/ui.js. */
 
-/* Symbol-kind colors: one color per kind, used by dots and badges alike. */
-.dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; flex: none; }
-.kind-Function, .kind-Method { background: var(--accent); }
-.kind-Class { background: var(--orange); }
-.kind-Interface { background: var(--purple); }
-.kind-Enum { background: var(--green); }
-.kind-Const { background: var(--text-muted); }
-.kind-TypeAlias { background: var(--red); }
-.kind-Module { background: var(--cyan); }
-
-.legend { display: flex; flex-wrap: wrap; gap: 0.9rem; margin: 0 0 1rem; font-size: 0.8rem; color: var(--text-muted); }
-.legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
-
-.badge {
-  display: inline-block;
-  font-size: 0.72rem;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-family: -apple-system, "Segoe UI", sans-serif;
-  font-weight: 500;
+/* Buttons */
+.btn, .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
 }
-.badge.effect { color: var(--orange); border-color: rgba(210, 153, 34, 0.4); margin-right: 0.3rem; }
-.kind-badge-Function, .kind-badge-Method { color: var(--accent); border-color: rgba(88, 166, 255, 0.4); }
-.kind-badge-Class { color: var(--orange); border-color: rgba(210, 153, 34, 0.4); }
-.kind-badge-Interface { color: var(--purple); border-color: rgba(188, 140, 255, 0.4); }
-.kind-badge-Enum { color: var(--green); border-color: rgba(63, 185, 80, 0.4); }
+.btn { padding: 7px 14px; font-weight: 500; }
+.btn:hover, .icon-btn:hover:not(:disabled) { border-color: var(--green-line); color: var(--green); }
+.btn-primary { background: var(--green); border-color: var(--green); color: #031a0b; font-weight: 600; }
+.btn-primary:hover { background: #34d672; color: #031a0b; }
+.btn-ghost { background: transparent; }
+.icon-btn { width: 32px; height: 32px; justify-content: center; }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
 
-/* Confidence is never hidden: likely = orange, guess = red. */
-.confidence-likely { color: var(--orange); }
-.confidence-guess { color: var(--red); }
-.badge.confidence-likely { border-color: rgba(210, 153, 34, 0.4); }
-.badge.confidence-guess { border-color: rgba(248, 81, 73, 0.4); }
+/* Page header: title, one-line purpose, and what to do here */
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.page-title { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+.page-sub { margin: 6px 0 0; color: var(--text-2); max-width: 860px; }
+.page-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.howto {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 28px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--green);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+}
+.howto strong { color: var(--text); }
+
+.section-title {
+  margin: 36px 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.section-title:first-child { margin-top: 0; }
+
+/* Cards and grids */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+.card.clickable { cursor: pointer; transition: border-color 0.12s, transform 0.12s; }
+.card.clickable:hover { border-color: var(--green-line); transform: translateY(-1px); }
+.card-title { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.grid { display: grid; gap: var(--gap); align-items: start; }
+.card { min-width: 0; overflow-wrap: anywhere; }
+.count-pill { white-space: nowrap; }
+.path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid-auto { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .grid-2 { grid-template-columns: 1fr; } }
+
+/* Stat tiles */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+.stat { padding: 18px 20px; }
+.stat-value { font-size: 30px; font-weight: 700; line-height: 1.1; }
+.stat-label { margin-top: 4px; color: var(--text-2); font-size: 13px; }
+.stat.good .stat-value { color: var(--green); }
+.stat.warn .stat-value { color: var(--amber); }
+.stat.bad .stat-value { color: var(--red); }
+
+/* Chips and badges */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+.chip-green { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
+.chip-amber { color: var(--amber); border-color: rgba(245, 184, 61, 0.4); background: var(--amber-soft); }
+.chip-blue { color: var(--blue); border-color: rgba(96, 165, 250, 0.4); background: rgba(96, 165, 250, 0.1); }
+.chip-red { color: var(--red); border-color: rgba(242, 107, 91, 0.4); background: var(--red-soft); }
+.badge, .confidence-likely, .confidence-guess {
+  display: inline-flex; padding: 1px 8px; font-size: 11px; border-radius: 999px;
+  border: 1px solid var(--border-strong); color: var(--text-2);
+}
+.confidence-likely { color: var(--amber); border-color: rgba(245, 184, 61, 0.4); }
+.confidence-guess { color: var(--red); border-color: rgba(242, 107, 91, 0.4); }
+
+/* Symbol kind: a dot plus colour */
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--k-value); }
+.kind-Function, .kind-Method { background: var(--k-function); }
+.kind-Class { background: var(--k-class); }
+.kind-Interface { background: var(--k-interface); }
+.kind-Enum { background: var(--k-enum); }
+.kind-TypeAlias { background: var(--k-type); }
+.kind-Const, .kind-Property, .kind-Field, .kind-Module { background: var(--k-value); }
+
+/* Links to symbols */
+.symlink {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+.symlink:hover { text-decoration: underline; }
+
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.muted { color: var(--text-2); }
+.faint { color: var(--text-3); }
+.path { font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+
+/* Row lists */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.rows > li:last-child { border-bottom: none; }
+.rows .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows .count-pill { min-width: 72px; text-align: right; }
+
+.empty {
+  padding: 40px;
+  text-align: center;
+  color: var(--text-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+.empty-big { font-size: 28px; color: var(--green); margin-bottom: 6px; }
+
+input[type="search"].filter {
+  width: 100%;
+  max-width: 420px;
+  height: 36px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+input[type="search"].filter:focus { border-color: var(--green-line); }

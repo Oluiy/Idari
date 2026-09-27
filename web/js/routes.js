@@ -1,0 +1,137 @@
+// Frontend ↔ backend (`idari routes`): each HTTP route the backend serves,
+// read left to right: the frontend code calling it → the request → the
+// backend function handling it. Matched by URL, so every link is tagged
+// "http". Data: /api/routes (src/query/http/mod.rs).
+
+import { chip, confidenceChip, el, empty, pageHeader, pathLabel, plural, stat, symlink } from "./ui.js";
+
+/** `Shop.Api.SalesController.List` -> `SalesController.List`; file-level code -> its file name. */
+function endName(row) {
+  if (!row.name) return row.file.split("/").pop();
+  return row.name.split(/::|[./]/).slice(-2).join(".");
+}
+
+/** A caller or handler: its name (a link when it's a function), and where it is. */
+function end(row, onSelect) {
+  const box = el("div", "route-end");
+  const name = row.name ? symlink(row.name.split(/::|[./]/).pop(), onSelect, endName(row)) : el("span", "mono", endName(row));
+  box.append(name, pathLabel(row.file, row.line));
+  return box;
+}
+
+function request(method, path) {
+  const box = el("div", "route-request");
+  box.append(chip(method || "ANY", method === "GET" ? "green" : "amber"), el("span", "mono", path === "{}" ? "(URL built in code)" : path));
+  return box;
+}
+
+/** Same route: one handler row. */
+const sameRow = (a, b) => a.symbol === b.symbol && a.file === b.file && a.line === b.line;
+
+function routeRow(route, links, onSelect) {
+  const row = el("div", "route-row");
+  const callers = el("div", "route-callers");
+  if (links.length) {
+    for (const l of links) {
+      const c = end(l.call, onSelect);
+      const tags = el("div", "route-tags");
+      tags.append(chip("http", "blue"));
+      const conf = confidenceChip(l.confidence);
+      if (conf) tags.append(conf);
+      c.append(tags);
+      callers.append(c);
+    }
+  } else {
+    callers.append(el("span", "faint", "no caller in this repo"));
+  }
+  row.append(callers, el("span", "route-arrow", "→"), request(route.method, route.path), el("span", "route-arrow", "→"), end(route, onSelect));
+  return row;
+}
+
+function fileCard(file, routes, report, onSelect) {
+  const card = el("div", "card");
+  const head = el("div", "entry-group-head");
+  const title = el("div");
+  title.append(el("h3", "card-title", file.split("/").pop()), pathLabel(file));
+  const linked = routes.filter((r) => report.links.some((l) => sameRow(l.route, r))).length;
+  head.append(title, el("span", "count-pill", `${linked} of ${plural(routes.length, "route")} called`));
+  const cols = el("div", "route-row route-head");
+  ["Frontend caller", "", "Request", "", "Backend handler"].forEach((t) => cols.append(el("span", null, t)));
+  card.append(head, cols);
+  for (const r of routes) card.append(routeRow(r, report.links.filter((l) => sameRow(l.route, r)), onSelect));
+  return card;
+}
+
+function unmatchedCard(calls, onSelect) {
+  const card = el("div", "card route-unmatched");
+  card.append(
+    el("h3", "card-title", "Calls that reach no route here"),
+    el("p", "muted", "Each is a request to another service (a payment API, another repo), a route registered at runtime, or a broken link. Check each one."),
+  );
+  for (const c of calls) {
+    const row = el("div", "route-row");
+    row.append(end(c, onSelect), el("span", "route-arrow", "→"), request(c.method, c.path), el("span", "route-arrow", "→"), el("span", "faint", "nothing in this repo"));
+    card.append(row);
+  }
+  return card;
+}
+
+export function renderRoutes(container, report, onSelect) {
+  container.replaceChildren();
+  pageHeader(container, {
+    title: "Frontend ↔ backend",
+    sub: "Every web address the backend answers, and which frontend code calls it. This is how the two halves of the app connect.",
+    howto: 'Read each row left to right: the frontend code making the request → the request (method and address) → the backend function that answers it. Links are matched by the web address, not followed through code, so each is tagged "http". Click any name to open it.',
+  });
+  const routes = report?.routes || [];
+  const unmatched = report?.unmatched || [];
+  if (!routes.length && !unmatched.length) {
+    container.append(empty(
+      "No HTTP routes or calls found in this code.",
+      "Idari looks for routes in C# (ASP.NET [HttpGet], app.MapGet), Java (Spring @GetMapping), Python (FastAPI/Flask @router.get), JavaScript/TypeScript (Express app.get, NestJS @Get), Go (http.HandleFunc, gin/echo r.GET) and Rust (axum .route), and for requests like fetch, axios, HttpClient and requests.get. A project without a web server (a CLI or library) has none. If you just upgraded Idari, run `idari index --full` once.",
+      "○",
+    ));
+    return;
+  }
+
+  const connected = routes.filter((r) => report.links.some((l) => sameRow(l.route, r))).length;
+  const stats = el("div", "stats");
+  stats.style.marginBottom = "16px";
+  stats.append(
+    stat(routes.length, "routes the backend serves"),
+    stat(connected, "called from code in this repo", "good"),
+    stat(unmatched.length, "calls that reach no route", unmatched.length ? "warn" : ""),
+  );
+  const note = el("p", "muted");
+  if (!connected && routes.length) {
+    note.append(el("span", null, "Nothing in this repo calls these routes: the frontend (web or mobile app) probably lives in another repo. The list is still this backend's full API."));
+  }
+
+  const filter = el("input", "filter");
+  filter.type = "search";
+  filter.placeholder = "Filter by address, function or file…";
+  filter.style.marginBottom = "24px";
+  const body = el("div");
+  container.append(stats, note, filter, body);
+
+  const text = (r) => `${r.method} ${r.path} ${r.name} ${r.file}`.toLowerCase();
+  function draw() {
+    const q = filter.value.trim().toLowerCase();
+    body.replaceChildren();
+    const byFile = new Map();
+    for (const r of routes) {
+      const callers = report.links.filter((l) => sameRow(l.route, r)).map((l) => text(l.call)).join(" ");
+      if (q && !`${text(r)} ${callers}`.includes(q)) continue;
+      if (!byFile.has(r.file)) byFile.set(r.file, []);
+      byFile.get(r.file).push(r);
+    }
+    const shownUnmatched = unmatched.filter((c) => !q || text(c).includes(q));
+    if (shownUnmatched.length) body.append(unmatchedCard(shownUnmatched, onSelect));
+    const list = el("div", "grid");
+    for (const [file, rs] of byFile) list.append(fileCard(file, rs, report, onSelect));
+    body.append(list);
+    if (!byFile.size && !shownUnmatched.length) body.append(empty(`Nothing matches "${filter.value.trim()}".`, "", "○"));
+  }
+  filter.addEventListener("input", draw);
+  draw();
+}

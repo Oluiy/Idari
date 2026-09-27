@@ -5,53 +5,74 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Idari</title>
   <link rel="stylesheet" href="/assets/css/theme.css">
-  <link rel="stylesheet" href="/assets/css/components.css">
   <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
   <link rel="stylesheet" href="/assets/css/views.css">
+  <link rel="stylesheet" href="/assets/css/diagrams.css">
+  <link rel="stylesheet" href="/assets/css/guide.css">
 </head>
 <body>
-  <header>
-    <span class="logo">Idari</span>
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◆</span>
+      <span class="brand-name">Idari</span>
+    </div>
     <div class="history">
-      <button id="nav-back" class="icon-btn" title="Back ( [ or Esc )" aria-label="Back" disabled>←</button>
+      <button id="nav-back" class="icon-btn" title="Back ( [ )" aria-label="Back" disabled>←</button>
       <button id="nav-forward" class="icon-btn" title="Forward ( ] )" aria-label="Forward" disabled>→</button>
     </div>
     <form id="search-form" role="search">
-      <input id="search" type="search" placeholder="Search any function, class, method…  ( / )"
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input id="search" type="search" placeholder="Find any function, class or method…"
              autocomplete="off" aria-autocomplete="list" aria-controls="suggestions">
+      <kbd class="search-kbd">/</kbd>
       <ul id="suggestions" role="listbox" hidden></ul>
     </form>
-    <div id="crumb"></div>
+    <button id="guide-start" class="btn btn-ghost" title="A short walkthrough of every page">
+      <span aria-hidden="true">?</span> Guide
+    </button>
   </header>
+
   <div id="shell">
-    <nav id="nav-rail">
-      <button class="nav-item active" data-view="overview">Overview</button>
-      <button class="nav-item" data-view="tree">Module map</button>
-      <button class="nav-item" data-view="hotspots">Hotspots</button>
-      <button class="nav-item" data-view="dead">Dead code</button>
-      <button class="nav-item" data-view="cycles">Cycles</button>
-      <button class="nav-item" data-view="graph">Graph</button>
+    <nav id="nav-rail" aria-label="Pages">
+      <div class="nav-group">
+        <div class="nav-group-title">Start here</div>
+        <button class="nav-item" data-view="overview"><span class="nav-icon">◎</span>Overview</button>
+        <button class="nav-item" data-view="entry"><span class="nav-icon">⇥</span>Entry points</button>
+        <button class="nav-item" data-view="routes"><span class="nav-icon">⇄</span>Frontend ↔ backend</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Understand</div>
+        <button class="nav-item" data-view="architecture"><span class="nav-icon">▦</span>Architecture</button>
+        <button class="nav-item" data-view="patterns"><span class="nav-icon">◇</span>Patterns</button>
+        <button class="nav-item" data-view="browse"><span class="nav-icon">☰</span>Browse code</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Keep it healthy</div>
+        <button class="nav-item" data-view="hotspots"><span class="nav-icon">▲</span>Hotspots</button>
+        <button class="nav-item" data-view="dead"><span class="nav-icon">○</span>Possibly unused</button>
+        <button class="nav-item" data-view="cycles"><span class="nav-icon">↻</span>Cycles</button>
+      </div>
       <div class="shortcut-hint">
-        <kbd>/</kbd> search<br>
-        <kbd>↑</kbd><kbd>↓</kbd> pick · <kbd>Enter</kbd> open<br>
-        <kbd>[</kbd> <kbd>]</kbd> back / forward<br>
-        <kbd>Esc</kbd> back
+        <div><kbd>/</kbd> search</div>
+        <div><kbd>[</kbd> <kbd>]</kbd> back · forward</div>
       </div>
     </nav>
-    <main>
+
+    <main id="main">
       <section id="view-overview" class="view"></section>
-      <section id="view-tree" class="view" hidden></section>
+      <section id="view-entry" class="view" hidden></section>
+      <section id="view-routes" class="view" hidden></section>
+      <section id="view-architecture" class="view" hidden></section>
+      <section id="view-patterns" class="view" hidden></section>
+      <section id="view-browse" class="view" hidden></section>
       <section id="view-hotspots" class="view" hidden></section>
       <section id="view-dead" class="view" hidden></section>
       <section id="view-cycles" class="view" hidden></section>
-      <section id="view-graph" class="view" hidden>
-        <h2>Dependency graph</h2>
-        <div id="graph-legend" class="legend"></div>
-        <svg id="graph"></svg>
-      </section>
-      <section id="view-explain" class="view" hidden></section>
+      <section id="view-symbol" class="view" hidden></section>
     </main>
   </div>
+
   <script type="module" src="/assets/js/app.js"></script>
 </body>
 </html>

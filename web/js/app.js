@@ -1,104 +1,93 @@
 // Entry point: loads the index data once, then connects the router,
-// search, and shortcuts to the views. Each view module is a pure renderer
-// (data in, DOM out); this file decides *which* one is showing.
+// search, shortcuts and guide to the pages. Each page module is a pure
+// renderer (data in, DOM out); this file decides which one is showing.
 //
-//   api.js       — every server request
-//   router.js    — back/forward history
-//   search.js    — search box + live suggestions
-//   shortcuts.js — global keyboard shortcuts
-//   overview.js, tree.js, lists.js, graph.js, explain.js — the views
+//   api.js        every server request        router.js    back/forward history
+//   search.js     top-bar search              shortcuts.js keyboard shortcuts
+//   guide.js      the guided walkthrough      ui.js        shared building blocks
+//   links.js      diagram connectors
+//   Pages: overview.js, entry.js, routes.js, architecture.js (+ arch-model.js),
+//   patterns/index.js, tree.js, lists.js, symbol.js
 
-import { fetchExplain, fetchGraph, fetchMap } from "./api.js";
+import { fetchExplain, fetchGraph, fetchMap, fetchRoutes, fetchTour } from "./api.js";
+import { renderArchitecture } from "./architecture.js";
+import { renderEntry } from "./entry.js";
+import { setupGuide } from "./guide.js";
+import { renderCycles, renderDead, renderHotspots } from "./lists.js";
+import { renderOverview } from "./overview.js";
+import { renderPatterns } from "./patterns/index.js";
 import { createRouter } from "./router.js";
+import { renderRoutes } from "./routes.js";
 import { setupSearch } from "./search.js";
 import { setupShortcuts } from "./shortcuts.js";
-import { renderOverview } from "./overview.js";
+import { renderSymbol } from "./symbol.js";
 import { renderTree } from "./tree.js";
-import { renderHotspots, renderDead, renderCycles } from "./lists.js";
-import { renderGraph } from "./graph.js";
-import { renderExplain } from "./explain.js";
+import { el } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 
-const views = {
-  overview: $("view-overview"),
-  tree: $("view-tree"),
-  hotspots: $("view-hotspots"),
-  dead: $("view-dead"),
-  cycles: $("view-cycles"),
-  graph: $("view-graph"),
-  explain: $("view-explain"),
-};
+const PAGES = ["overview", "entry", "routes", "architecture", "patterns", "browse", "hotspots", "dead", "cycles"];
+const views = Object.fromEntries([...PAGES, "symbol"].map((p) => [p, $(`view-${p}`)]));
 const navItems = [...document.querySelectorAll(".nav-item")];
 
-let mapResult = null;
-let graphResult = null;
+const data = { map: null, graph: null, tour: null, routes: null };
 
 const router = createRouter(render);
 const openSymbol = (name) => router.push({ type: "symbol", name });
+const go = (page) => router.push({ type: "tab", name: page });
+
+const pages = {
+  overview: () => renderOverview(views.overview, data, openSymbol, go),
+  entry: () => renderEntry(views.entry, data.tour, openSymbol),
+  routes: () => renderRoutes(views.routes, data.routes, openSymbol),
+  architecture: () => renderArchitecture(views.architecture, data.graph, openSymbol),
+  patterns: () => renderPatterns(views.patterns, data.map.patterns, openSymbol),
+  browse: () => renderTree(views.browse, data.graph.symbols, openSymbol),
+  hotspots: () => renderHotspots(views.hotspots, data.map.hotspots, openSymbol),
+  dead: () => renderDead(views.dead, data.map.dead, openSymbol),
+  cycles: () => renderCycles(views.cycles, data.map.cycles),
+};
 
 function message(container, text) {
-  container.replaceChildren();
-  const p = document.createElement("p");
-  p.className = "muted";
-  p.textContent = text;
-  container.appendChild(p);
+  container.replaceChildren(el("p", "muted", text));
 }
-
-function updateChrome(entry) {
-  $("nav-back").disabled = !router.canGoBack();
-  $("nav-forward").disabled = !router.canGoForward();
-
-  const crumb = $("crumb");
-  crumb.replaceChildren();
-  if (entry.type === "symbol") {
-    const label = document.createElement("span");
-    label.className = "muted";
-    label.textContent = "Explaining ";
-    const name = document.createElement("strong");
-    name.textContent = entry.name;
-    crumb.append(label, name);
-  }
-  for (const btn of navItems) {
-    btn.classList.toggle("active", entry.type === "tab" && btn.dataset.view === entry.name);
-  }
-}
-
-const tabRenderers = {
-  overview: () => renderOverview(views.overview, mapResult, openSymbol),
-  tree: () => renderTree(views.tree, graphResult.symbols, openSymbol),
-  hotspots: () => renderHotspots(views.hotspots, mapResult.hotspots, openSymbol),
-  dead: () => renderDead(views.dead, mapResult.dead, openSymbol),
-  cycles: () => renderCycles(views.cycles, mapResult.cycles),
-  graph: () => renderGraph($("graph"), $("graph-legend"), graphResult, openSymbol),
-};
 
 function render() {
   const entry = router.current();
-  const visible = entry.type === "symbol" ? "explain" : entry.name;
-  for (const [key, el] of Object.entries(views)) el.hidden = key !== visible;
-  updateChrome(entry);
+  if (entry.type === "tab" && !PAGES.includes(entry.name)) entry.name = "overview"; // unknown #/page
+  const visible = entry.type === "symbol" ? "symbol" : entry.name;
+  for (const [key, view] of Object.entries(views)) view.hidden = key !== visible;
+  $("nav-back").disabled = !router.canGoBack();
+  $("nav-forward").disabled = !router.canGoForward();
+  for (const btn of navItems) {
+    btn.classList.toggle("active", entry.type === "tab" && btn.dataset.view === entry.name);
+  }
+  window.scrollTo(0, 0);
 
-  if (entry.type === "symbol") return renderSymbol(entry.name);
-  if (mapResult && graphResult) tabRenderers[entry.name]?.();
+  if (entry.type === "symbol") return showSymbol(entry.name);
+  if (data.map && data.graph) pages[entry.name]?.();
+  else message(views[visible], "Loading the index…");
 }
 
-async function renderSymbol(name) {
-  message(views.explain, `Looking up ${name}…`);
+async function showSymbol(name) {
+  message(views.symbol, `Looking up ${name}…`);
   try {
-    const data = await fetchExplain(name);
-    // A slow response mustn't overwrite a view the user already left.
+    const result = await fetchExplain(name);
+    // A slow response mustn't overwrite a page the user already left.
     const now = router.current();
     if (now.type !== "symbol" || now.name !== name) return;
-    renderExplain(views.explain, data, openSymbol);
+    renderSymbol(views.symbol, result, openSymbol);
   } catch (e) {
-    message(views.explain, `Couldn't explain "${name}": ${e.message}`);
+    message(views.symbol, `Couldn't open "${name}": ${e.message}`);
   }
 }
 
-async function loadData() {
+async function load() {
   try {
-    [mapResult, graphResult] = await Promise.all([fetchMap(), fetchGraph()]);
+    [data.map, data.graph] = await Promise.all([fetchMap(), fetchGraph()]);
+    // Entry points are a nice-to-have: the rest of the app works without them.
+    data.tour = await fetchTour().catch(() => ({ services: [] }));
+    data.routes = await fetchRoutes().catch(() => ({ routes: [], links: [], unmatched: [] }));
     render();
   } catch (e) {
     message(views.overview, `Couldn't load the index: ${e.message}. Run \`idari index\` first, then reload.`);
@@ -109,10 +98,9 @@ setupSearch({
   form: $("search-form"),
   input: $("search"),
   list: $("suggestions"),
-  getSymbols: () => graphResult?.symbols,
+  getSymbols: () => data.graph?.symbols,
   onPick: openSymbol,
 });
-
 setupShortcuts({
   focusSearch: () => {
     $("search").focus();
@@ -121,12 +109,46 @@ setupShortcuts({
   back: router.back,
   forward: router.forward,
 });
+/**
+ * The tour's example function: one a beginner can read. Its name is
+ * unique (no "pick one of 6"), and it has both callers and callees through
+ * non-guess links, so both sides of its page show something. Best is the
+ * one with the most on its weaker side.
+ */
+function tourExample() {
+  const { symbols = [], edges = [] } = data.graph || {};
+  const count = new Map();
+  for (const s of symbols) count.set(s.name, (count.get(s.name) || 0) + 1);
+  const ins = new Map();
+  const outs = new Map();
+  for (const e of edges) {
+    if (e.kind !== "Calls" || e.confidence === "Guess") continue;
+    outs.set(e.src, (outs.get(e.src) || 0) + 1);
+    ins.set(e.dst, (ins.get(e.dst) || 0) + 1);
+  }
+  let best = null;
+  let bestScore = 0;
+  for (const s of symbols) {
+    if ((s.kind !== "Function" && s.kind !== "Method") || count.get(s.name) !== 1) continue;
+    const score = Math.min(ins.get(s.id) || 0, outs.get(s.id) || 0, 6);
+    if (score > bestScore) [best, bestScore] = [s.name, score];
+  }
+  return best;
+}
+
+setupGuide({
+  button: $("guide-start"),
+  go,
+  openExample: async () => {
+    const name = tourExample();
+    if (name) openSymbol(name);
+    return Boolean(name);
+  },
+});
 
 $("nav-back").addEventListener("click", router.back);
 $("nav-forward").addEventListener("click", router.forward);
-for (const btn of navItems) {
-  btn.addEventListener("click", () => router.push({ type: "tab", name: btn.dataset.view }));
-}
+for (const btn of navItems) btn.addEventListener("click", () => go(btn.dataset.view));
 
 render();
-loadData();
+load();

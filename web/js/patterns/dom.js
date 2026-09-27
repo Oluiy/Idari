@@ -1,5 +1,7 @@
 // Small DOM helpers shared by every pattern card.
 
+import { pathLabel } from "../ui.js";
+
 export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -35,8 +37,22 @@ export function confidenceBadge(confidence, title) {
   return badge;
 }
 
+// Folder-like first segments that don't tell one module from another.
+const GENERIC = new Set(["crate", "src", "app", "lib", "backend", "frontend", "internal", "pkg"]);
+
+/** The top-level module a symbol is in (`IdentityService`), or "". */
+function moduleOf(ref) {
+  const parts = (ref.qualified || "").split(/::|[./]/).filter(Boolean);
+  return parts.slice(0, -1).find((p) => !GENERIC.has(p)) || "";
+}
+
+// Where a finding lives: its module (so same-named findings in different
+// services are told apart), then the end of the path; full path on hover.
 export function where(ref) {
-  return el("span", "muted", `${ref.file}:${ref.line}`);
+  const label = pathLabel(ref.file, ref.line);
+  const module = moduleOf(ref);
+  if (module) label.textContent = `${module} · ${label.textContent}`;
+  return label;
 }
 
 // One pattern card: a labelled heading, optional body lines, and the step a
@@ -44,9 +60,12 @@ export function where(ref) {
 export function card({ label, head, confidence, lines = [], recipe }) {
   const node = el("div", "pattern-card");
   const h3 = el("h3");
-  h3.append(el("span", "badge", label), " ", ...head);
+  // The location goes last, on its own line, after the confidence badge.
+  const location = head.filter((n) => n instanceof Node && n.classList?.contains("path"));
+  h3.append(el("span", "badge", label), " ", ...head.filter((n) => !location.includes(n)));
   const badge = confidenceBadge(confidence);
   if (badge) h3.append(" ", badge);
+  h3.append(...location);
   node.appendChild(h3);
   for (const line of lines) if (line) node.appendChild(line);
   if (recipe) node.appendChild(el("div", "field muted", recipe));

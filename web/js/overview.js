@@ -1,92 +1,95 @@
-// The dashboard landing view: stat cards + a short preview of what's most
-// worth looking at, each linking into the fuller tab for that data. This
-// is deliberately the *first* thing shown — a summary, not the graph.
+// Overview: the landing page. The repo at a glance, then four numbered
+// steps that walk a newcomer through the rest of the app in order.
 
-import { renderPatterns } from "./patterns/index.js";
+import { bar, button, el, kindDot, sectionTitle, stat, symlink } from "./ui.js";
 
-function statCard(value, label, tone) {
-  const div = document.createElement("div");
-  div.className = tone ? `stat-card ${tone}` : "stat-card";
-  const v = document.createElement("div");
-  v.className = "value";
-  v.textContent = value;
-  const l = document.createElement("div");
-  l.className = "label";
-  l.textContent = label;
-  div.append(v, l);
-  return div;
+const OUTLIER_RATIO = 3; // same rule as the CLI: 3x this repo's median file
+
+function patternCount(p) {
+  if (!p) return 0;
+  return ["families", "singletons", "builders", "adapters", "facades", "observers", "dispatch", "tables"]
+    .reduce((n, key) => n + (p[key]?.length || 0), 0);
 }
 
-export function renderOverview(container, mapResult, onSelect) {
-  container.replaceChildren();
-  const h2 = document.createElement("h2");
-  h2.textContent = "Overview";
-  container.appendChild(h2);
+function entryCount(tour) {
+  return (tour?.services || []).reduce(
+    (n, s) => n + s.groups.reduce((m, g) => m + g.entries.length, 0), 0);
+}
 
-  const grid = document.createElement("div");
-  grid.className = "stat-grid";
-  grid.append(
-    statCard(mapResult.total_files, "files indexed"),
-    statCard(mapResult.hotspots.length, "hotspots"),
-    statCard(mapResult.dead.length, "possibly dead", mapResult.dead.length > 0 ? "warn" : ""),
-    statCard(mapResult.cycles.length, "import cycles", mapResult.cycles.length > 0 ? "danger" : "")
-  );
-  container.appendChild(grid);
+function steps(go) {
+  const list = [
+    ["See where requests enter", "Every HTTP endpoint, handler and main, and the code each one runs.", "entry", "Open entry points"],
+    ["See how it's put together", "Modules as boxes, arranged by who depends on whom.", "architecture", "Open architecture"],
+    ["Learn the house style", "The design patterns this code already follows, and how to add to them.", "patterns", "Open patterns"],
+    ["Check what's risky", "Code many things depend on, and code nothing seems to use.", "hotspots", "Open hotspots"],
+  ];
+  const grid = el("div", "steps");
+  list.forEach(([title, text, view, cta], i) => {
+    const card = el("div", "card clickable step");
+    card.append(el("span", "step-num", String(i + 1)), el("h3", "card-title", title), el("p", "muted", text),
+      el("span", "step-go", `${cta} →`));
+    card.addEventListener("click", () => go(view));
+    grid.append(card);
+  });
+  return grid;
+}
 
-  if (mapResult.hotspots.length > 0) {
-    const h3 = document.createElement("h2");
-    h3.textContent = "Top hotspots";
-    container.appendChild(h3);
-    const ul = document.createElement("ul");
-    ul.className = "preview-list";
-    for (const [s, n] of mapResult.hotspots.slice(0, 5)) {
-      const li = document.createElement("li");
-      const name = document.createElement("span");
-      name.className = "name";
-      name.textContent = s.qualified;
-      name.addEventListener("click", () => onSelect(s.name));
-      const count = document.createElement("span");
-      count.className = "count";
-      // Functions are called; types are used (constructed, declared, listed).
-      const noun = s.kind === "Function" || s.kind === "Method" ? "caller" : "use";
-      count.textContent = `${n} ${noun}${n === 1 ? "" : "s"}`;
-      li.append(name, count);
-      ul.appendChild(li);
-    }
-    container.appendChild(ul);
+function hotspotsCard(hotspots, onSelect, go) {
+  const card = el("div", "card");
+  card.append(el("h3", "card-title", "Most depended-on code"),
+    el("p", "muted", "Change these carefully: the most other code relies on them."));
+  const rows = el("ul", "rows");
+  const max = hotspots[0]?.[1] || 1;
+  for (const [s, n] of hotspots.slice(0, 6)) {
+    const li = el("li");
+    li.append(kindDot(s.kind), el("span", "grow"), bar(n, max), el("span", "count-pill", String(n)));
+    li.children[1].append(symlink(s.name, onSelect, s.qualified));
+    rows.append(li);
   }
-
-  renderPatterns(container, mapResult.patterns, onSelect);
-  renderLargestFiles(container, mapResult);
+  card.append(rows, button("All hotspots →", () => go("hotspots"), "btn-ghost"));
+  return card;
 }
 
-// Same outlier rule as the CLI (render/map.rs): 3x the median for *this*
-// codebase, not a fixed line limit.
-const OUTLIER_RATIO = 3;
-
-function renderLargestFiles(container, { largest_files: files, median_file_lines: median }) {
-  if (!files?.length) return;
-  const h2 = document.createElement("h2");
-  h2.textContent = "Largest files";
-  const note = document.createElement("p");
-  note.className = "muted";
-  note.textContent = `A typical file here is about ${median} lines.`;
-  container.append(h2, note);
-
-  const ul = document.createElement("ul");
-  ul.className = "preview-list";
+function filesCard({ largest_files: files = [], median_file_lines: median }) {
+  const card = el("div", "card");
+  card.append(el("h3", "card-title", "Largest files"),
+    el("p", "muted", `A typical file here is ${median} lines. Amber ones are ${OUTLIER_RATIO}× that or more: often doing too much.`));
+  const rows = el("ul", "rows");
+  const max = files[0]?.lines || 1;
   for (const f of files) {
     const outlier = median > 0 && f.lines >= median * OUTLIER_RATIO;
-    const li = document.createElement("li");
-    const path = document.createElement("span");
-    path.className = "mono";
-    path.textContent = f.path;
-    const count = document.createElement("span");
-    count.className = outlier ? "count outlier" : "count";
-    count.textContent = `${f.lines} lines · ${f.symbols} symbol${f.symbols === 1 ? "" : "s"}`;
-    if (outlier) count.title = `${Math.floor(f.lines / median)}× the median, may be doing too much`;
-    li.append(path, count);
-    ul.appendChild(li);
+    const li = el("li");
+    li.append(el("span", "grow path", f.path), bar(f.lines, max, outlier ? "amber" : ""),
+      el("span", "count-pill", `${f.lines} lines`));
+    rows.append(li);
   }
-  container.appendChild(ul);
+  card.append(rows);
+  return card;
+}
+
+export function renderOverview(container, { map, tour }, onSelect, go) {
+  container.replaceChildren();
+  const hero = el("div", "hero");
+  const text = el("div");
+  text.append(el("h1", null, "Welcome. Here's this codebase at a glance."),
+    el("p", null, "Idari reads the code itself (no AI, nothing leaves your machine) and shows how it's built, where to start, and what to be careful with. New here? Take the two-minute guide."));
+  hero.append(text, button("Take the guide", () => document.getElementById("guide-start").click(), "btn-primary"));
+  container.append(hero);
+
+  const dead = map.dead.length;
+  const cycles = map.cycles.length;
+  const stats = el("div", "stats");
+  stats.append(
+    stat(map.total_files, "files indexed"),
+    stat(entryCount(tour), "entry points", "good", () => go("entry")),
+    stat(patternCount(map.patterns), "patterns found", "good", () => go("patterns")),
+    stat(map.hotspots.length, "hotspots", "", () => go("hotspots")),
+    stat(dead, "possibly unused", dead ? "warn" : "good", () => go("dead")),
+    stat(cycles, "import cycles", cycles ? "bad" : "good", () => go("cycles")),
+  );
+  container.append(stats, sectionTitle("Where to start"), steps(go), sectionTitle("Worth knowing"));
+
+  const two = el("div", "grid grid-2");
+  two.append(hotspotsCard(map.hotspots, onSelect, go), filesCard(map));
+  container.append(two);
 }

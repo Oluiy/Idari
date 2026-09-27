@@ -1,0 +1,52 @@
+/* The guided walkthrough (js/guide.js). The spotlight is a see-through box
+ * over the target whose huge shadow darkens everything else, so it works
+ * whatever layer the target is in. */
+
+.guide-blocker { position: fixed; inset: 0; z-index: 90; }
+.guide-spot {
+  position: fixed;
+  z-index: 91;
+  border: 2px solid var(--green);
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.72), 0 0 24px rgba(34, 197, 94, 0.45);
+  pointer-events: none;
+  transition: all 0.25s ease;
+}
+.guide-card {
+  position: fixed;
+  z-index: 93;
+  width: 380px;
+  padding: 18px 22px 20px;
+  background: var(--surface-2);
+  border: 1px solid var(--green-line);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  transition: left 0.25s ease, top 0.25s ease;
+}
+.guide-arrow {
+  position: fixed;
+  z-index: 94;
+  width: 14px;
+  height: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--green-line);
+  transform: rotate(45deg);
+  transition: left 0.25s ease, top 0.25s ease;
+}
+/* Only the two outer edges of the square show, making a point. */
+.guide-arrow.right { border-top: none; border-right: none; }
+.guide-arrow.left { border-bottom: none; border-left: none; }
+.guide-arrow.below { border-right: none; border-bottom: none; }
+.guide-arrow.above { border-top: none; border-left: none; }
+
+.guide-head { display: flex; justify-content: space-between; align-items: center; }
+.guide-step { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--green); }
+.guide-skip { background: none; border: none; color: var(--text-3); font-size: 12px; cursor: pointer; }
+.guide-skip:hover { color: var(--text); }
+.guide-card h3 { margin: 8px 0 8px; font-size: 17px; }
+.guide-card p { margin: 0; color: var(--text-2); line-height: 1.6; }
+.guide-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+.guide-buttons { display: flex; gap: 8px; }
+.guide-dots { display: flex; gap: 5px; }
+.guide-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); }
+.guide-dots span.on { background: var(--green); }

@@ -1,13 +1,31 @@
-// Navigation history: every place visited is either a tab (`overview`,
-// `tree`, …) or a symbol being explained. Behaves like a browser — going
-// back then somewhere new drops the forward entries — because retracing a
-// call chain several symbols deep is the normal way this tool is used.
+// Navigation history: every place visited is either a page (`overview`,
+// `architecture`, …) or a symbol. Behaves like a browser: going back then
+// somewhere new drops the forward entries, because retracing a call chain
+// several symbols deep is the normal way this tool is used.
+//
+// The current place is mirrored in the URL (`#/architecture`,
+// `#/symbol/GetUser`), so a reload keeps it and a link can be shared.
+
+function fromHash(hash) {
+  const [, type, ...rest] = hash.split("/");
+  if (type === "symbol" && rest.length) return { type: "symbol", name: decodeURIComponent(rest.join("/")) };
+  if (type) return { type: "tab", name: type };
+  return { type: "tab", name: "overview" };
+}
+
+function toHash(entry) {
+  return entry.type === "symbol" ? `#/symbol/${encodeURIComponent(entry.name)}` : `#/${entry.name}`;
+}
 
 export function createRouter(onChange) {
-  let entries = [{ type: "tab", name: "overview" }];
+  let entries = [fromHash(location.hash)];
   let cursor = 0;
 
   const current = () => entries[cursor];
+  const changed = () => {
+    history.replaceState(null, "", toHash(current()));
+    onChange();
+  };
 
   function push(entry) {
     const now = current();
@@ -15,14 +33,14 @@ export function createRouter(onChange) {
     entries = entries.slice(0, cursor + 1);
     entries.push(entry);
     cursor = entries.length - 1;
-    onChange();
+    changed();
   }
 
   function go(delta) {
     const next = cursor + delta;
     if (next < 0 || next >= entries.length) return;
     cursor = next;
-    onChange();
+    changed();
   }
 
   return {

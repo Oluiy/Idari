@@ -1,40 +1,80 @@
-/* Theme: colors and base element styles. Every color in the UI comes
- * from these variables (a GitHub-dark-derived palette, well tested for
- * code-heavy dark UI), so retuning the theme happens here and nowhere else.
+/* Theme: every colour and size token, plus base element styles. Retune the
+ * look here and nowhere else.
+ *
+ *   black   primary   backgrounds and surfaces
+ *   green   secondary actions, links, selection, "certain"
+ *   amber   accent    highlights, attention, "likely"
  */
 :root {
   color-scheme: dark;
-  --bg: #0d1117;
-  --bg-elevated: #161b22;
-  --bg-hover: #1c2129;
-  --border: #30363d;
-  --text: #c9d1d9;
-  --text-muted: #8b949e;
-  --accent: #58a6ff;
-  --green: #3fb950;
-  --orange: #d29922;
-  --red: #f85149;
-  --purple: #bc8cff;
-  --cyan: #56d4dd;
-  --mono: ui-monospace, Menlo, monospace;
+
+  /* Surfaces, darkest to lightest */
+  --bg: #050505;
+  --surface: #0e0f0e;
+  --surface-2: #151715;
+  --surface-3: #1d201d;
+  --border: #242824;
+  --border-strong: #333a33;
+
+  /* Text */
+  --text: #e7ece7;
+  --text-2: #a4aea4;
+  --text-3: #6d776d;
+
+  /* Brand */
+  --green: #22c55e;
+  --green-soft: rgba(34, 197, 94, 0.12);
+  --green-line: rgba(34, 197, 94, 0.45);
+  --amber: #f5b83d;
+  --amber-soft: rgba(245, 184, 61, 0.12);
+  --red: #f26b5b;
+  --blue: #60a5fa; /* [http] links: across the network, matched by URL */
+  --red-soft: rgba(242, 107, 91, 0.12);
+
+  /* Symbol kinds */
+  --k-function: #22c55e;
+  --k-class: #f5b83d;
+  --k-interface: #7dd3c0;
+  --k-enum: #a3e635;
+  --k-value: #8a948a;
+  --k-type: #f26b5b;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --gap: 20px;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: "Inter", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
 
+html, body { height: 100%; }
+
 body {
   margin: 0;
-  font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
   background: var(--bg);
   color: var(--text);
 }
 
-mark { background: rgba(88, 166, 255, 0.25); color: inherit; border-radius: 2px; }
+button { font: inherit; color: inherit; }
+
+mark { background: var(--amber-soft); color: var(--amber); border-radius: 2px; }
 
 kbd {
   font-family: var(--mono);
-  font-size: 0.72rem;
-  padding: 0.05rem 0.35rem;
-  border: 1px solid var(--border);
+  font-size: 11px;
+  padding: 1px 6px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
   border-bottom-width: 2px;
   border-radius: 4px;
 }
+
+::selection { background: var(--green-soft); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 10px; border: 2px solid var(--bg); }

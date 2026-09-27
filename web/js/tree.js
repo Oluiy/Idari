@@ -8,6 +8,8 @@
 // on all three. Splitting on `.` alone (the old behavior) collapsed every
 // Go, JS and Rust path into a single flat node, which made the "map" a list.
 
+import { pageHeader } from "./ui.js";
+
 const SEPARATOR = /::|[./]/;
 
 function buildTree(symbols) {
@@ -100,12 +102,12 @@ function renderLegend() {
   const legend = document.createElement("div");
   legend.className = "legend";
   for (const [kind, label] of [
-    ["Function", "function/method"],
-    ["Class", "class/struct"],
-    ["Interface", "interface/trait"],
+    ["Function", "function / method"],
+    ["Class", "class / struct"],
+    ["Interface", "interface / trait"],
     ["Enum", "enum"],
-    ["Const", "const/field"],
-    ["TypeAlias", "type"],
+    ["Const", "constant / field / property"],
+    ["TypeAlias", "type alias"],
   ]) {
     const span = document.createElement("span");
     const dot = document.createElement("span");
@@ -118,9 +120,11 @@ function renderLegend() {
 
 export function renderTree(container, symbols, onSelect) {
   container.replaceChildren();
-  const h2 = document.createElement("h2");
-  h2.textContent = "Module map";
-  container.appendChild(h2);
+  pageHeader(container, {
+    title: "Browse code",
+    sub: "Every module and what's defined in it, as a folder tree.",
+    howto: "Expand a module to see its classes and functions; click one to open it. Type in the filter to find something when you know part of its name.",
+  });
 
   if (symbols.length === 0) {
     const p = document.createElement("p");
@@ -134,10 +138,13 @@ export function renderTree(container, symbols, onSelect) {
   toolbar.className = "tree-toolbar";
   const filter = document.createElement("input");
   filter.type = "search";
+  filter.className = "filter";
   filter.placeholder = "Filter by name or path…";
   const expand = document.createElement("button");
+  expand.className = "btn";
   expand.textContent = "Expand all";
   const collapse = document.createElement("button");
+  collapse.className = "btn";
   collapse.textContent = "Collapse all";
   toolbar.append(filter, expand, collapse);
   container.append(toolbar, renderLegend());

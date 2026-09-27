@@ -1,8 +1,8 @@
-// "Design patterns" on the overview, grouped the Gang of Four way:
-// Creational / Structural / Behavioural, plus Idioms. One file per group,
-// mirroring src/render/patterns/. Data: /api/map's `patterns`.
+// The Patterns page, grouped the Gang of Four way: Creational / Structural /
+// Behavioural, plus Idioms. One file per group, mirroring
+// src/render/patterns/. Data: /api/map's `patterns`.
 
-import { el } from "./dom.js";
+import { el, empty, pageHeader } from "../ui.js";
 import { behaviouralCards } from "./behavioural.js";
 import { creationalCards } from "./creational.js";
 import { idiomCards } from "./idioms.js";
@@ -22,20 +22,26 @@ const EMPTY = {
 };
 
 export function renderPatterns(container, patterns, onSelect) {
+  container.replaceChildren();
+  pageHeader(container, {
+    title: "Patterns",
+    sub: "The design patterns this code already follows, found from what it declares, creates and calls (never from names).",
+    howto: "Each card names a pattern, where it lives, and, in the amber box, exactly what to do when you add to it. Following these keeps new code consistent with the old.",
+  });
+
   const p = { ...EMPTY, ...(patterns ?? {}) };
   const groups = GROUPS
     .map(([name, blurb, cards]) => [name, blurb, cards(p, onSelect)])
     .filter(([, , cards]) => cards.length);
-  if (!groups.length) return;
-
-  container.append(
-    el("h2", null, "Design patterns"),
-    el("p", "muted", "Inferred from what the code declares, constructs, calls and holds, never from naming style. Each says how to follow the pattern when you change code.")
-  );
+  if (!groups.length) {
+    container.append(empty("No patterns found.", "Nothing here meets a pattern's evidence threshold yet."));
+    return;
+  }
   for (const [name, blurb, cards] of groups) {
-    const heading = el("h3", "pattern-group");
-    heading.append(name, " ", el("span", "muted", `— ${blurb}`));
-    container.appendChild(heading);
-    for (const c of cards) container.appendChild(c);
+    const title = el("div", "pattern-group-title");
+    title.append(el("h2", null, name), el("span", "faint", blurb));
+    const grid = el("div", "pattern-grid");
+    cards.forEach((c) => grid.append(c));
+    container.append(title, grid);
   }
 }

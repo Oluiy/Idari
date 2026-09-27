@@ -17,5 +17,11 @@ export const fetchMap = () => getJson("/api/map");
 /** Every symbol and edge — feeds the module tree, graph, and search. */
 export const fetchGraph = () => getJson("/api/graph");
 
+/** Entry points per service and what each reaches — `idari tour`. */
+export const fetchTour = () => getJson("/api/tour");
+
+/** HTTP routes and the frontend calls reaching each — `idari routes`. */
+export const fetchRoutes = () => getJson("/api/routes");
+
 /** One symbol's definition, callers, and callees — `idari explain`. */
 export const fetchExplain = (name) => getJson(`/api/explain/${encodeURIComponent(name)}`);
