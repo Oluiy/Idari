@@ -38,15 +38,24 @@ use rust_embed::RustEmbed;
 use crate::query;
 use crate::store::Store;
 
+// `debug-embed` (Cargo.toml) makes debug builds read `web/` straight off
+// disk at request time instead of baking a snapshot in at compile time —
+// without it, `cargo build` doesn't know `web/*` changed (they're not
+// tracked as Rust source deps), so editing a `.js` file and rebuilding can
+// silently keep serving stale assets until something forces a real
+// recompile. Release builds still embed everything for the single-binary
+// goal; this only affects local iteration.
 #[derive(RustEmbed)]
 #[folder = "web/"]
 struct Assets;
 
+/// What every request needs: where the index lives.
 #[derive(Clone)]
 struct AppState {
     idari_dir: PathBuf,
 }
 
+/// `idari serve`: checks the index once, then serves until Ctrl+C.
 pub fn run(idari_dir: PathBuf, port: u16) -> Result<()> {
     {
         // Fail fast, once, before touching the network: an empty or
@@ -67,6 +76,8 @@ pub fn run(idari_dir: PathBuf, port: u16) -> Result<()> {
     runtime.block_on(serve(idari_dir, port))
 }
 
+/// Every URL the UI uses. To add an API: a route here, a handler below,
+/// and a `fetch…` function in `web/js/api.js`.
 async fn serve(idari_dir: PathBuf, port: u16) -> Result<()> {
     let state = AppState { idari_dir };
     let app = Router::new()
@@ -75,6 +86,8 @@ async fn serve(idari_dir: PathBuf, port: u16) -> Result<()> {
         .route("/api/map", get(api_map))
         .route("/api/graph", get(api_graph))
         .route("/api/explain/{name}", get(api_explain))
+        .route("/api/tour", get(api_tour))
+        .route("/api/routes", get(api_routes))
         .with_state(state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
@@ -89,10 +102,12 @@ async fn serve(idari_dir: PathBuf, port: u16) -> Result<()> {
     Ok(())
 }
 
+/// The single page; everything else is loaded by `web/js/app.js`.
 async fn index() -> Response {
     asset(AxumPath("index.html".to_string())).await
 }
 
+/// A file from `web/` (JS, CSS), with its content type; 404 if unknown.
 async fn asset(AxumPath(path): AxumPath<String>) -> Response {
     match Assets::get(&path) {
         Some(file) => {
@@ -107,41 +122,52 @@ async fn asset(AxumPath(path): AxumPath<String>) -> Response {
     }
 }
 
-/// Wraps a fallible handler so a query failure becomes a JSON 500 rather
-/// than an unhandled panic taking the whole server down.
-fn api_error(e: anyhow::Error) -> Response {
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(serde_json::json!({ "error": e.to_string() })),
-    )
-        .into_response()
+/// Runs one query against a fresh `Store` and answers with its JSON, or a
+/// JSON 500 (`{"error": …}`) if it fails: never a panic that would take the
+/// whole server down. Every `/api/*` handler below is one call to this.
+fn json_from<T: serde::Serialize>(
+    state: &AppState,
+    query: impl FnOnce(&Store) -> Result<T>,
+) -> Response {
+    match Store::open(&state.idari_dir).and_then(|s| query(&s)) {
+        Ok(result) => Json(result).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
 }
 
+/// Hotspots, possibly-unused code, cycles, patterns — `idari map`.
 async fn api_map(State(state): State<AppState>) -> Response {
-    match Store::open(&state.idari_dir).and_then(|s| query::map::build_map(&s)) {
-        Ok(result) => Json(result).into_response(),
-        Err(e) => api_error(e),
-    }
+    // `.idari/` lives at the repo root, so its parent is the root.
+    let root = state
+        .idari_dir
+        .parent()
+        .unwrap_or(&state.idari_dir)
+        .to_path_buf();
+    json_from(&state, |s| query::map::build_map(s, &root, false))
 }
 
+/// One name's symbols, callers and callees — `idari explain`.
 async fn api_explain(State(state): State<AppState>, AxumPath(name): AxumPath<String>) -> Response {
-    match Store::open(&state.idari_dir).and_then(|s| query::explain(&s, &name)) {
-        Ok(result) => Json(result).into_response(),
-        Err(e) => api_error(e),
-    }
+    json_from(&state, |s| query::explain(s, &name))
 }
 
-/// The whole graph, for the dependency-graph view. `graph.js` decides how
-/// much of it to actually draw (src/web's own doc note on that).
+/// Entry points per service and what each reaches — `idari tour`.
+async fn api_tour(State(state): State<AppState>) -> Response {
+    json_from(&state, |s| query::tour::build(s, false))
+}
+
+/// HTTP routes, the calls reaching each, and calls reaching none — `idari routes`.
+async fn api_routes(State(state): State<AppState>) -> Response {
+    json_from(&state, query::http::report)
+}
+
+/// Every symbol and edge: feeds the Architecture diagram, Browse code, and search.
 async fn api_graph(State(state): State<AppState>) -> Response {
-    let build = || -> Result<_> {
-        let store = Store::open(&state.idari_dir)?;
-        let symbols = store.all_symbols()?;
-        let edges = store.all_edges()?;
-        Ok(serde_json::json!({ "symbols": symbols, "edges": edges }))
-    };
-    match build() {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => api_error(e),
-    }
+    json_from(&state, |s| {
+        Ok(serde_json::json!({ "symbols": s.all_symbols()?, "edges": s.all_edges()? }))
+    })
 }
