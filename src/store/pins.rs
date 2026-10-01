@@ -1,5 +1,5 @@
 //! The `pinned_resolutions` table: Idari's deterministic "learning" — a
-//! permanent, auditable memory of confirmed resolutions (ROADMAP.md,
+//! permanent, auditable memory of confirmed resolutions (docs/ROADMAP.md,
 //! Year 1 Q1). See the schema comment in `schema.rs` for why it's keyed by
 //! (caller, ref_name) rather than by name alone.
 

@@ -6,7 +6,7 @@
 use anyhow::{Context, Result};
 use rusqlite::params;
 
-use crate::graph::{Confidence, Edge, EdgeKind, GraphStore, ImportBinding, Symbol, SymbolId};
+use crate::graph::{Confidence, Edge, EdgeKind, GraphStore, ImportBinding, Span, Symbol, SymbolId};
 
 use super::Store;
 
@@ -22,23 +22,41 @@ impl Store {
     /// Shared body of `callers`/`callees`: the two differ only in which
     /// column is the anchor and which is the "other" symbol.
     fn edges_for(&self, id: &SymbolId, dir: Direction) -> Result<Vec<(Edge, Symbol)>> {
+        // The call site (`via`) is stored as a file id + line; joined back to
+        // a path here so callers can say *where* the call is, not only who
+        // makes it.
         let sql = match dir {
-            Direction::Incoming => "SELECT src, kind, confidence FROM edges WHERE dst = ?1",
-            Direction::Outgoing => "SELECT dst, kind, confidence FROM edges WHERE src = ?1",
+            Direction::Incoming => {
+                "SELECT e.src, e.kind, e.confidence, f.path, e.via_line
+                 FROM edges e LEFT JOIN files f ON f.id = e.via_file WHERE e.dst = ?1"
+            }
+            Direction::Outgoing => {
+                "SELECT e.dst, e.kind, e.confidence, f.path, e.via_line
+                 FROM edges e LEFT JOIN files f ON f.id = e.via_file WHERE e.src = ?1"
+            }
         };
-        let mut stmt = self.conn.prepare(sql)?;
+        let mut stmt = self.conn.prepare_cached(sql)?;
         let rows = stmt
             .query_map(params![id], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<u32>>(4)?,
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
         let mut out = Vec::new();
-        for (other, kind, confidence) in rows {
+        for (other, kind, confidence, via_file, via_line) in rows {
+            let via = via_file.zip(via_line).map(|(file, line)| Span {
+                file,
+                start_line: line,
+                start_col: 0,
+                end_line: line,
+                end_col: 0,
+            });
             let Some(sym) = self.row_to_symbol(&other)? else {
                 continue;
             };
@@ -52,7 +70,7 @@ impl Store {
                     dst,
                     kind: EdgeKind::from_str(&kind),
                     confidence: Confidence::from_str(&confidence),
-                    via: None,
+                    via,
                 },
                 sym,
             ));
@@ -60,8 +78,9 @@ impl Store {
         Ok(out)
     }
 
+    /// The ids a one-parameter query returns.
     fn ids_where(&self, sql: &str, value: &str) -> Result<Vec<String>> {
-        let mut stmt = self.conn.prepare(sql)?;
+        let mut stmt = self.conn.prepare_cached(sql)?;
         let ids = stmt
             .query_map(params![value], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -147,20 +166,23 @@ impl GraphStore for Store {
         // Symbols whose *only* span is in this file are fully removed
         // (cascades to their spans/edges); a symbol with spans elsewhere
         // too (partial class) just loses this file's span.
+        // Every query here is index-backed (spans by file and by symbol,
+        // edges by via_file): this runs once per changed file, so a scan
+        // of a whole table here made a full index of 1k files take minutes.
+        // Edges of a deleted symbol go by `ON DELETE CASCADE`.
         self.conn.execute(
             "DELETE FROM symbols WHERE id IN (
-                SELECT symbol_id FROM spans WHERE file_id = ?1
-                EXCEPT
-                SELECT symbol_id FROM spans WHERE file_id != ?1
+                SELECT s.symbol_id FROM spans s WHERE s.file_id = ?1
+                AND NOT EXISTS (
+                    SELECT 1 FROM spans o WHERE o.symbol_id = s.symbol_id AND o.file_id != ?1
+                )
              )",
             params![file_id],
         )?;
         self.conn
             .execute("DELETE FROM spans WHERE file_id = ?1", params![file_id])?;
-        self.conn.execute(
-            "DELETE FROM edges WHERE via_file = ?1 OR src NOT IN (SELECT id FROM symbols) OR dst NOT IN (SELECT id FROM symbols)",
-            params![file_id],
-        )?;
+        self.conn
+            .execute("DELETE FROM edges WHERE via_file = ?1", params![file_id])?;
         Ok(())
     }
 
@@ -181,8 +203,13 @@ impl GraphStore for Store {
         self.edges_for(id, Direction::Outgoing)
     }
 
-    fn symbols_in_module(&self, module_path: &str) -> Result<Vec<Symbol>> {
-        let ids = self.ids_where("SELECT id FROM symbols WHERE module_path = ?1", module_path)?;
+    fn symbols_named_in_module(&self, module_path: &str, name: &str) -> Result<Vec<Symbol>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT id FROM symbols WHERE module_path = ?1 AND name = ?2")?;
+        let ids = stmt
+            .query_map(params![module_path, name], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         self.symbols_by_ids(ids)
     }
 

@@ -118,3 +118,19 @@ fn pin_to_a_deleted_target_is_ignored() {
         "still listed, so it stays inspectable"
     );
 }
+
+#[test]
+fn an_index_from_another_idari_version_needs_a_rebuild() {
+    let store = Store::open_in_memory().unwrap();
+    assert!(
+        !store.built_by_other_version().unwrap(),
+        "an empty index is just new"
+    );
+    store.upsert_file(&file("a.py"), 0).unwrap();
+    assert!(
+        store.built_by_other_version().unwrap(),
+        "unrecorded: from before versions were kept"
+    );
+    store.set_indexed_by_this_version().unwrap();
+    assert!(!store.built_by_other_version().unwrap());
+}

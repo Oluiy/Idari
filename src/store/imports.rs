@@ -10,6 +10,7 @@ use crate::graph::{Confidence, ImportBinding};
 use super::Store;
 
 impl Store {
+    /// Stores one import binding for its file.
     pub(super) fn insert_import_binding(&self, binding: &ImportBinding) -> Result<()> {
         let file_id = self.file_id(&binding.file)?.with_context(|| {
             format!("import binding references unindexed file {}", binding.file)
@@ -29,6 +30,7 @@ impl Store {
         Ok(())
     }
 
+    /// Removes all of a file's import bindings.
     pub(super) fn delete_imports_of_file(&self, file: &str) -> Result<()> {
         if let Some(file_id) = self.file_id(file)? {
             self.conn.execute(
@@ -39,6 +41,7 @@ impl Store {
         Ok(())
     }
 
+    /// The binding a file gives a local name, if any.
     pub(super) fn import_binding_for(
         &self,
         file: &str,
@@ -67,6 +70,7 @@ impl Store {
             .context("querying import binding")
     }
 
+    /// A file's wildcard (`*`) import bindings.
     pub(super) fn wildcard_bindings_of(&self, file: &str) -> Result<Vec<ImportBinding>> {
         let Some(file_id) = self.file_id(file)? else {
             return Ok(vec![]);
