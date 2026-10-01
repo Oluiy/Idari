@@ -9,7 +9,9 @@ const methodOf = (qualified) => qualified.split(".").pop();
 /** One entry point: its trigger, its name, then what it calls and touches. */
 function entryRow(e, onSelect) {
   const row = el("div", "entry");
-  row.append(chip(e.trigger, e.trigger.startsWith("Http") ? "green" : "amber"));
+  const trigger = chip(e.trigger, e.trigger.startsWith("Http") ? "green" : "amber");
+  trigger.title = e.trigger; // a long one is cut short with "…" (views.css)
+  row.append(trigger);
   const name = el("div");
   name.append(symlink(e.name, onSelect));
   row.append(name);

@@ -46,7 +46,10 @@
 .reach-item { display: inline-flex; max-width: 100%; min-width: 0; white-space: nowrap; }
 .reach-item .symlink { overflow: hidden; text-overflow: ellipsis; }
 .reach-item .arrow { margin-right: 5px; }
-.entry { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+/* The trigger tag gets at most 45% of the row, so a long one (a handler's
+   class name) can't squeeze out the name and what it calls. */
+.entry { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 4px 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+.entry > .chip { display: block; align-self: start; overflow: hidden; text-overflow: ellipsis; }
 .entry-trigger { grid-row: span 2; align-self: start; }
 .entry-reach { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12.5px; color: var(--text-2); }
 .arrow { color: var(--text-3); }
