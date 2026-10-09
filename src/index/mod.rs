@@ -1,416 +1,173 @@
 //! Orchestrates extraction + resolution + persistence for changed files
 //! (ARCHITECTURE.md §6 pipeline). Generic over language via `lang::`'s
-//! registry — the two-pass structure and the re-export chase below never
-//! branch on `Lang` directly.
+//! registry — nothing here branches on `Lang` directly.
 //!
-//! Two passes, not one, and the reason is a correctness edge case: if
-//! changed files A and B import each other, resolving A's references while
-//! B hasn't been persisted yet would wrongly mark them external. So:
-//! **pass 1** extracts and persists every changed file's own symbols and
-//! import bindings; **pass 2** resolves references, by which point every
-//! changed file's symbols are already queryable through the store exactly
-//! like any pre-existing, unchanged file's.
+//! Layout:
+//! - `extract.rs` — pass 1: parse one file, persist its symbols and imports
+//! - `resolve.rs` — pass 2: turn one file's references into edges
+//! - `tiers.rs`   — the resolution tiers pass 2 tries, strongest first
 //!
-//! Known Phase 2 limitation, documented rather than silently accepted:
-//! edges are only recomputed for files that were themselves re-parsed this
-//! run. If file A starts exporting a new symbol, an unchanged file B that
-//! already imports from A does not get a new edge until B itself changes
-//! or a full reindex is requested. Acceptable for v1; revisit if it proves
-//! confusing in practice.
+//! Two passes, not one, for a correctness reason: if changed files A and B
+//! import each other, resolving A's references before B is persisted would
+//! wrongly mark them external. So pass 1 persists every changed file's own
+//! symbols and imports; by pass 2, all of them are queryable exactly like
+//! any unchanged file's.
+//!
+//! Which files are re-resolved: the changed ones, plus unchanged files
+//! that already linked into them (`scan::ScanOutcome::relinked`), since
+//! clearing a changed file deletes the links pointing at it.
+//!
+//! Known limitation: a *new* link isn't found in an unchanged file. If A
+//! starts defining a name that unchanged B already calls, B gets no edge
+//! until B changes, or `idari index --full`.
+
+mod extract;
+mod resolve;
+mod tiers;
+
+#[cfg(test)]
+mod fixture_tests;
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::Result;
 
-use crate::graph::{
-    symbol_id, Confidence, Edge, GraphStore, ImportBinding, Symbol, SymbolId, SymbolKind,
-};
-use crate::lang::{self, Lang, ProjectContext, RawImport, RawRef, Resolved};
+use crate::lang::{self, Lang, ProjectContext};
 use crate::store::Store;
 
-struct FileWork {
-    file: String,
-    chain_to_id: HashMap<String, SymbolId>,
-    by_name: HashMap<String, Vec<SymbolId>>,
-    refs: Vec<RawRef>,
-}
+use extract::{analyze_all, persist, LangContext};
+use resolve::resolve_file_refs;
 
 /// Re-extracts and re-resolves every file in `changed` (repo-relative
-/// paths). Safe to call with files from more than one language; each is
-/// dispatched to its own `SyntaxExtractor`/`ImportResolver` via `lang::`.
+/// paths), each dispatched to its own language's extractor/resolver.
+/// Method names so common across libraries (`Close`, `Get`, `Set`) that a
+/// match on the name alone, with the receiver's type unknown, isn't
+/// evidence. Shared by resolution and `explain`'s untyped callers.
+pub fn is_common_method_name(name: &str) -> bool {
+    tiers::COMMON_METHOD_NAMES.contains(&name)
+}
+
+/// Re-indexes these files: reads them, extracts, stores, then resolves their links.
 pub fn index_changed_files(store: &Store, root: &Path, changed: &[String]) -> Result<()> {
+    let mut sources = Vec::with_capacity(changed.len());
+    for file in changed {
+        match std::fs::read_to_string(root.join(file)) {
+            Ok(src) => sources.push((file.clone(), src)),
+            // e.g. non-UTF-8 despite an extension match: skip, don't abort
+            Err(e) => eprintln!("skipping {file}: {e}"),
+        }
+    }
+    index_sources(store, root, &sources)
+}
+
+/// Indexes file contents that never touched the disk (a git snapshot) into
+/// a throwaway in-memory store. Same pipeline as `idari index`, so the
+/// graph is exactly as precise; used by `changes` to compare the *old*
+/// commit's call graph with the new one. Project config (tsconfig paths,
+/// go.mod) is read from `root` as it is now.
+pub fn index_in_memory(root: &Path, sources: &[(String, String)]) -> Result<Store> {
+    let store = Store::open_in_memory()?;
+    for (path, src) in sources {
+        let lang = path
+            .rsplit_once('.')
+            .and_then(|(_, ext)| Lang::from_extension(ext));
+        store.upsert_file(
+            &crate::store::FileRecord {
+                path: path.clone(),
+                hash: String::new(),
+                lang: lang.map(|l| l.as_str().to_string()),
+                size: src.len() as i64,
+                mtime: 0,
+            },
+            0,
+        )?;
+    }
+    index_sources(&store, root, sources)?;
+    Ok(store)
+}
+
+/// `index_sources_in`, as one database transaction.
+fn index_sources(store: &Store, root: &Path, sources: &[(String, String)]) -> Result<()> {
+    store.transaction(|| index_sources_in(store, root, sources))
+}
+
+/// Indexes already-read sources, language by language: pass 1 (symbols), then pass 2 (links).
+fn index_sources_in(store: &Store, root: &Path, sources: &[(String, String)]) -> Result<()> {
+    let content: HashMap<&str, &str> = sources
+        .iter()
+        .map(|(path, src)| (path.as_str(), src.as_str()))
+        .collect();
+    let paths: Vec<String> = sources.iter().map(|(p, _)| p.clone()).collect();
+    for (lang, files) in group_by_language(&paths) {
+        let (Some(extractor), Some(mut resolver)) =
+            (lang::extractor_for(lang), lang::resolver_for(lang))
+        else {
+            continue; // no extractor/resolver registered for this language
+        };
+
+        let mut project = project_context(store, root, lang, &files, &content)?;
+        project.imports_reexport = resolver.imports_reexport();
+        resolver.load_project(root, &project)?;
+        let lc = LangContext {
+            lang,
+            resolver: resolver.as_ref(),
+            project: &project,
+        };
+
+        // Parse every file on all cores, then write the results in order.
+        let inputs: Vec<(&str, &str)> = files
+            .iter()
+            .map(|f| (f.as_str(), content[f.as_str()]))
+            .collect();
+        let mut work = Vec::with_capacity(files.len());
+        for analysis in analyze_all(lang, extractor.as_ref(), &inputs) {
+            work.push(persist(store, &lc, analysis)?);
+        }
+        for fw in &work {
+            resolve_file_refs(store, &lc, fw)?;
+        }
+    }
+    Ok(())
+}
+
+/// The changed files grouped by language; files of unknown languages are dropped.
+fn group_by_language(changed: &[String]) -> HashMap<Lang, Vec<String>> {
     let mut by_lang: HashMap<Lang, Vec<String>> = HashMap::new();
     for path in changed {
-        if let Some(ext) = path.rsplit_once('.').map(|(_, e)| e) {
-            if let Some(l) = Lang::from_extension(ext) {
-                by_lang.entry(l).or_default().push(path.clone());
-            }
+        let lang = path
+            .rsplit_once('.')
+            .and_then(|(_, ext)| Lang::from_extension(ext));
+        if let Some(lang) = lang {
+            by_lang.entry(lang).or_default().push(path.clone());
         }
     }
-
-    for (l, files) in by_lang {
-        let (Some(extractor), Some(mut resolver)) = (lang::extractor_for(l), lang::resolver_for(l))
-        else {
-            continue; // no extractor/resolver registered for this language yet
-        };
-
-        // Whole-project context: every indexed file of this language, not
-        // just the changed ones — an unchanged file is still a valid
-        // import target.
-        let mut ctx = ProjectContext {
-            root: root.to_path_buf(),
-            ..Default::default()
-        };
-        for path in store.files_by_lang(l.as_str())? {
-            let mp = lang::module_path_for(l, &path);
-            ctx.modules.insert(mp, path);
-        }
-        resolver.load_project(root, &ctx)?;
-
-        // -- pass 1: extract + persist symbols + import bindings --------
-        let mut work = Vec::with_capacity(files.len());
-        for file in &files {
-            let src = match std::fs::read_to_string(root.join(file)) {
-                Ok(s) => s,
-                Err(e) => {
-                    eprintln!("skipping {file}: {e}"); // e.g. non-UTF-8 despite extension match
-                    continue;
-                }
-            };
-            let Some(tree) = extractor.parse(&src, file) else {
-                eprintln!("skipping {file}: failed to parse");
-                continue;
-            };
-
-            let defs = extractor.definitions(&tree, &src, file);
-            let imports = extractor.imports(&tree, &src, file);
-            let refs = extractor.references(&tree, &src, file);
-            let module_path = lang::module_path_for(l, file);
-
-            let module_def_idx = defs.iter().position(|d| d.kind == SymbolKind::Module);
-            let module_symbol_id = module_def_idx.map(|i| {
-                symbol_id(
-                    l.as_str(),
-                    &module_path,
-                    "",
-                    &defs[i].name,
-                    defs[i].kind,
-                    None,
-                    None,
-                )
-            });
-
-            // Pass over defs computing ids first, writing nothing yet: a
-            // top-level def's `container` FK points at the Module symbol,
-            // but python.rs always appends the Module def *last* — insert
-            // order must not follow extraction order, or that FK fails
-            // against a row that doesn't exist yet.
-            let mut chain_to_id = HashMap::new();
-            let mut by_name: HashMap<String, Vec<SymbolId>> = HashMap::new();
-            let mut prepared: Vec<Symbol> = Vec::with_capacity(defs.len());
-
-            for def in &defs {
-                let id = symbol_id(
-                    l.as_str(),
-                    &module_path,
-                    &def.container,
-                    &def.name,
-                    def.kind,
-                    def.arity,
-                    def.param_hash.as_deref(),
-                );
-                let chain_key = if def.kind == SymbolKind::Module {
-                    String::new()
-                } else if def.container.is_empty() {
-                    def.name.clone()
-                } else {
-                    format!("{}.{}", def.container, def.name)
-                };
-                chain_to_id.insert(chain_key, id.clone());
-                by_name
-                    .entry(def.name.clone())
-                    .or_default()
-                    .push(id.clone());
-
-                let container_id = if def.kind == SymbolKind::Module {
-                    None
-                } else if def.container.is_empty() {
-                    module_symbol_id.clone()
-                } else {
-                    chain_to_id.get(&def.container).cloned()
-                };
-                let qualified = if def.kind == SymbolKind::Module {
-                    module_path.clone()
-                } else if def.container.is_empty() {
-                    format!("{module_path}.{}", def.name)
-                } else {
-                    format!("{module_path}.{}.{}", def.container, def.name)
-                };
-
-                prepared.push(Symbol {
-                    id,
-                    name: def.name.clone(),
-                    qualified,
-                    module_path: module_path.clone(),
-                    kind: def.kind,
-                    arity: def.arity,
-                    param_hash: def.param_hash.clone(),
-                    container: container_id,
-                    spans: vec![def.span.clone()],
-                    visibility: def.visibility,
-                    signature: def.signature.clone(),
-                    doc: def.doc.clone(),
-                    attrs: def.attrs.clone(),
-                    effects: def.effects.clone(),
-                });
-            }
-
-            // Insert parents before children: the Module row first (nothing
-            // else can depend on it not existing), then the rest in the
-            // order extraction produced them, which is already
-            // parent-before-child for nested class/function bodies.
-            if let Some(i) = module_def_idx {
-                store.upsert_symbol(&prepared[i])?;
-            }
-            for (i, sym) in prepared.iter().enumerate() {
-                if Some(i) != module_def_idx {
-                    store.upsert_symbol(sym)?;
-                }
-            }
-
-            store.clear_imports_of_file(file)?;
-            persist_import_bindings(store, resolver.as_ref(), &ctx, file, &module_path, &imports)?;
-
-            work.push(FileWork {
-                file: file.clone(),
-                chain_to_id,
-                by_name,
-                refs,
-            });
-        }
-
-        // -- pass 2: resolve references into edges -----------------------
-        for fw in &work {
-            resolve_file_refs(store, &ctx, fw)?;
-        }
-    }
-
-    Ok(())
+    by_lang
 }
 
-fn persist_import_bindings(
+/// Every indexed file of this language, not just the changed ones — an
+/// unchanged file is still a valid import target. Each is listed under the
+/// module it declares (a C# namespace), as recorded when it was indexed,
+/// or read from the content for the files being indexed now; so an import
+/// resolves the same whichever directory Idari runs from.
+fn project_context(
     store: &Store,
-    resolver: &dyn lang::ImportResolver,
-    ctx: &ProjectContext,
-    file: &str,
-    module_path: &str,
-    imports: &[RawImport],
-) -> Result<()> {
-    for raw in imports {
-        let (resolved, confidence) = resolver.resolve_module(raw, module_path, ctx);
-        let target = match &resolved {
-            Resolved::Module(m) => m.clone(),
-            Resolved::External(pkg) => pkg.clone(),
-            Resolved::Unresolved => continue, // e.g. malformed relative import past the repo root
-        };
-        for name in &raw.names {
-            if name.wildcard {
-                store.upsert_import_binding(&ImportBinding {
-                    file: file.to_string(),
-                    local_name: None,
-                    module: target.clone(),
-                    member: None,
-                    wildcard: true,
-                    confidence,
-                })?;
-                continue;
-            }
-            let bound = name.alias.clone().unwrap_or_else(|| name.name.clone());
-            let member = if raw.from_import {
-                Some(name.name.clone())
-            } else {
-                None
-            };
-            store.upsert_import_binding(&ImportBinding {
-                file: file.to_string(),
-                local_name: Some(bound),
-                module: target.clone(),
-                member,
-                wildcard: false,
-                confidence,
-            })?;
-        }
-    }
-    Ok(())
-}
-
-fn resolve_file_refs(store: &Store, ctx: &ProjectContext, fw: &FileWork) -> Result<()> {
-    for r in &fw.refs {
-        if !r.resolvable || r.chain.is_empty() {
-            continue; // dynamic dispatch: nothing to point to, not a guess among candidates
-        }
-        let Some(src_id) = fw.chain_to_id.get(&r.container) else {
-            continue;
-        };
-        let head = &r.chain[0];
-        let last = r.chain.last().unwrap();
-        let multi = r.chain.len() > 1;
-
-        let (mut candidates, mut confidence) = tier_file_scope(fw, last, multi);
-
-        if candidates.is_empty() {
-            (candidates, confidence) = tier_imported(store, ctx, &fw.file, head, last, multi)?;
-        }
-        if candidates.is_empty() {
-            (candidates, confidence) = tier_wildcard(store, ctx, &fw.file, last)?;
-        }
-        if candidates.is_empty() {
-            (candidates, confidence) = tier_project_wide(store, last, multi)?;
-        }
-        if candidates.is_empty() {
-            continue; // unresolvable to anything indexed: likely a builtin or third-party symbol
-        }
-
-        for dst in candidates {
-            store.upsert_edge(&Edge {
-                src: src_id.clone(),
-                dst,
-                kind: r.kind,
-                confidence,
-                via: Some(r.span.clone()),
-            })?;
-        }
-    }
-    Ok(())
-}
-
-fn cap_multi(conf: Confidence, multi: bool) -> Confidence {
-    if multi && conf == Confidence::Exact {
-        Confidence::Likely
-    } else {
-        conf
-    }
-}
-
-/// Tier 1 (ARCHITECTURE.md §6, "file scope"): a flat bare-name lookup
-/// across this file's own definitions. Not true lexical scoping (a local
-/// variable shadowing an outer function isn't distinguished) — a
-/// documented Phase 2 simplification (docs/language-notes/python.md).
-fn tier_file_scope(fw: &FileWork, last: &str, multi: bool) -> (Vec<SymbolId>, Confidence) {
-    match fw.by_name.get(last) {
-        Some(ids) if ids.len() == 1 => (ids.clone(), cap_multi(Confidence::Exact, multi)),
-        Some(ids) if !ids.is_empty() => (ids.clone(), Confidence::Guess),
-        _ => (vec![], Confidence::Guess),
-    }
-}
-
-/// Tier 2: the name this file actually imported. `head` is looked up as a
-/// local binding; for `from x import y`, chases re-exports via
-/// `resolve_name_in_module`.
-fn tier_imported(
-    store: &Store,
-    ctx: &ProjectContext,
-    file: &str,
-    head: &str,
-    last: &str,
-    multi: bool,
-) -> Result<(Vec<SymbolId>, Confidence)> {
-    let Some(binding) = store.find_import_binding(file, head)? else {
-        return Ok((vec![], Confidence::Guess));
+    root: &Path,
+    lang: Lang,
+    batch: &[String],
+    content: &HashMap<&str, &str>,
+) -> Result<ProjectContext> {
+    let mut ctx = ProjectContext {
+        root: root.to_path_buf(),
+        ..Default::default()
     };
-    let (module, name) = match &binding.member {
-        Some(member) => (binding.module.clone(), member.clone()), // `from x import y [as head]`
-        None => (binding.module.clone(), last.to_string()), // `import x [as head]` -> head.<last>
-    };
-    let found = resolve_name_in_module(store, ctx, &module, &name, 3)?;
-    Ok(match found.len() {
-        0 => (vec![], Confidence::Guess),
-        1 => (
-            vec![found[0].id.clone()],
-            cap_multi(binding.confidence, multi),
-        ),
-        _ => (found.into_iter().map(|s| s.id).collect(), Confidence::Guess),
-    })
-}
-
-/// Tier 3: `from x import *` — check each wildcard source's public surface.
-fn tier_wildcard(
-    store: &Store,
-    ctx: &ProjectContext,
-    file: &str,
-    last: &str,
-) -> Result<(Vec<SymbolId>, Confidence)> {
-    let mut candidates = Vec::new();
-    for w in store.wildcard_imports_of(file)? {
-        candidates.extend(
-            resolve_name_in_module(store, ctx, &w.module, last, 3)?
-                .into_iter()
-                .map(|s| s.id),
-        );
+    for (path, module) in store.file_modules(lang.as_str())? {
+        let module = module.unwrap_or_else(|| lang::module_path_for(lang, &path));
+        ctx.modules.insert(module, path);
     }
-    // Multiple wildcard sources can't be told apart without knowing each
-    // module's exact export set beyond name matching, so never Exact here
-    // — even a single hit stays Guess, unlike the other tiers.
-    Ok((candidates, Confidence::Guess))
-}
-
-/// Tier 4 (last resort): a project-wide bare-name search with no import to
-/// justify it. Unique hit is `Likely`, not `Exact` — there's no textual
-/// evidence connecting the two, just a name match.
-fn tier_project_wide(
-    store: &Store,
-    last: &str,
-    _multi: bool,
-) -> Result<(Vec<SymbolId>, Confidence)> {
-    let found = store.find_by_name(last)?;
-    Ok(match found.len() {
-        0 => (vec![], Confidence::Guess),
-        1 => (vec![found[0].id.clone()], Confidence::Likely),
-        _ => (found.into_iter().map(|s| s.id).collect(), Confidence::Guess),
-    })
-}
-
-/// Resolves `name` within `module`, chasing re-export chains (the
-/// `__init__.py` pattern from docs/language-notes/python.md) up to `depth`
-/// hops — a cap, not a cycle detector, but sufficient: a legitimate
-/// re-export chain is rarely more than one or two hops deep, and a cyclic
-/// one (A re-exports from B re-exports from A) degrades to "not found"
-/// instead of hanging.
-fn resolve_name_in_module(
-    store: &Store,
-    ctx: &ProjectContext,
-    module: &str,
-    name: &str,
-    depth: u8,
-) -> Result<Vec<Symbol>> {
-    if depth == 0 {
-        return Ok(vec![]);
+    for path in batch {
+        let module = lang::module_path_of(lang, path, content[path.as_str()]);
+        ctx.modules.insert(module, path.clone());
     }
-    let direct: Vec<Symbol> = store
-        .symbols_in_module(module)?
-        .into_iter()
-        .filter(|s| s.name == name)
-        .collect();
-    if !direct.is_empty() {
-        return Ok(direct);
-    }
-    let Some(file) = ctx.modules.get(module) else {
-        return Ok(vec![]);
-    };
-
-    if let Some(binding) = store.find_import_binding(file, name)? {
-        let member = binding.member.unwrap_or_else(|| name.to_string());
-        let found = resolve_name_in_module(store, ctx, &binding.module, &member, depth - 1)?;
-        if !found.is_empty() {
-            return Ok(found);
-        }
-    }
-    for w in store.wildcard_imports_of(file)? {
-        let found = resolve_name_in_module(store, ctx, &w.module, name, depth - 1)?;
-        if !found.is_empty() {
-            return Ok(found);
-        }
-    }
-    Ok(vec![])
+    Ok(ctx)
 }
