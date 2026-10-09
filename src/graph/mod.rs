@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 /// (Python v1) always pass `arity = None, param_hash = None`.
 pub type SymbolId = String; // blake3 hex digest; type alias keeps call sites readable
 
+/// The stable id of a symbol: a hash of its language, module, container, name, kind and overload
+/// shape.
 pub fn symbol_id(
     lang: &str,
     module_path: &str,
@@ -26,6 +28,8 @@ pub fn symbol_id(
     blake3::hash(key.as_bytes()).to_hex().to_string()
 }
 
+/// What a symbol is. Every language's constructs map onto these (a Rust struct is a `Class`, a
+/// trait an `Interface`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum SymbolKind {
     Function,
@@ -34,13 +38,29 @@ pub enum SymbolKind {
     Interface,
     Enum,
     Const,
+    /// A property (`public int Count { get; set; }`): a data member.
+    Property,
+    /// A field of a type (`private readonly IRepo _repo;`): a data member.
+    Field,
     Module,
     TypeAlias,
 }
 
 impl SymbolKind {
+    /// Holds a value rather than running code: a constant, field or
+    /// property. Where a shared instance or a lookup table can live.
+    pub fn is_value(&self) -> bool {
+        matches!(
+            self,
+            SymbolKind::Const | SymbolKind::Property | SymbolKind::Field
+        )
+    }
+
+    /// The name stored in the database.
     pub fn as_str(&self) -> &'static str {
         match self {
+            SymbolKind::Property => "property",
+            SymbolKind::Field => "field",
             SymbolKind::Function => "function",
             SymbolKind::Method => "method",
             SymbolKind::Class => "class",
@@ -52,6 +72,7 @@ impl SymbolKind {
         }
     }
 
+    /// The reverse of `as_str`; unknown names read as a function.
     pub fn from_str(s: &str) -> Self {
         match s {
             "method" => SymbolKind::Method,
@@ -59,6 +80,8 @@ impl SymbolKind {
             "interface" => SymbolKind::Interface,
             "enum" => SymbolKind::Enum,
             "const" => SymbolKind::Const,
+            "property" => SymbolKind::Property,
+            "field" => SymbolKind::Field,
             "module" => SymbolKind::Module,
             "type_alias" => SymbolKind::TypeAlias,
             _ => SymbolKind::Function,
@@ -66,6 +89,7 @@ impl SymbolKind {
     }
 }
 
+/// Who can use a symbol, as declared (`pub`, `private`, …), or `Unknown`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Visibility {
     Public,
@@ -75,6 +99,7 @@ pub enum Visibility {
 }
 
 impl Visibility {
+    /// The name stored in the database.
     pub fn as_str(&self) -> &'static str {
         match self {
             Visibility::Public => "public",
@@ -83,6 +108,7 @@ impl Visibility {
             Visibility::Unknown => "unknown",
         }
     }
+    /// The reverse of `as_str`.
     pub fn from_str(s: &str) -> Self {
         match s {
             "public" => Visibility::Public,
@@ -108,10 +134,23 @@ pub struct EffectSet {
 }
 
 impl EffectSet {
-    pub fn is_empty(&self) -> bool {
-        !(self.io || self.net || self.db || self.env || self.process || self.global_mut)
+    /// Human labels of the effects present, in a fixed order. The one
+    /// vocabulary `explain`, `changes` and effect tracing all share.
+    pub fn labels(&self) -> Vec<&'static str> {
+        [
+            (self.io, "file I/O"),
+            (self.net, "network"),
+            (self.db, "database"),
+            (self.env, "environment"),
+            (self.process, "subprocess"),
+            (self.global_mut, "mutates globals"),
+        ]
+        .into_iter()
+        .filter_map(|(on, label)| on.then_some(label))
+        .collect()
     }
 
+    /// The effects as a comma-separated list (`io,db`), how they're stored.
     pub fn to_db_string(&self) -> String {
         let mut parts = Vec::new();
         if self.io {
@@ -135,6 +174,7 @@ impl EffectSet {
         parts.join(",")
     }
 
+    /// The reverse of `to_db_string`.
     pub fn from_db_string(s: &str) -> Self {
         let mut e = EffectSet::default();
         for part in s.split(',') {
@@ -161,6 +201,54 @@ pub struct Attr {
     pub type_only: bool, // e.g. import only reachable under `if TYPE_CHECKING:`
 }
 
+/// Attribute/decorator names that map an HTTP route onto the symbol:
+/// ASP.NET (`[HttpGet]`, `[Route]`), Spring (`@GetMapping`), and the
+/// verb-named decorators of Flask/FastAPI/Express-style routers
+/// (`@app.get`, `@router.post`).
+const ROUTE_ATTRS: &[&str] = &[
+    "HttpGet",
+    "HttpPost",
+    "HttpPut",
+    "HttpDelete",
+    "HttpPatch",
+    "Route",
+    "GetMapping",
+    "PostMapping",
+    "PutMapping",
+    "DeleteMapping",
+    "PatchMapping",
+    "RequestMapping",
+    "get",
+    "post",
+    "put",
+    "delete",
+    "patch",
+    "route",
+];
+
+impl Attr {
+    /// Does this attribute expose the symbol as an HTTP endpoint?
+    pub fn is_route(&self) -> bool {
+        let last = self.name.rsplit('.').next().unwrap_or(&self.name);
+        let last = last.split('(').next().unwrap_or(last);
+        ROUTE_ATTRS.contains(&last)
+    }
+
+    /// Attributes Idari adds to *describe* a symbol, as opposed to ones
+    /// that mean something invokes it without a visible call (a decorator,
+    /// `#[test]`, `impl Trait`). Only the latter keep a symbol off `map`'s
+    /// dead-code list. Add new descriptive tags here.
+    pub fn is_informational(&self) -> bool {
+        self.name == "fluent"
+            || self.name == "lazy-init"
+            || self.name.starts_with("delegates:")
+            || self.name.starts_with("entries:")
+            || self.name.starts_with("subscribes:")
+            || self.name.starts_with("notifies:")
+    }
+}
+
+/// Where a definition or call sits: file plus start and end line/column.
 #[derive(Debug, Clone, Serialize)]
 pub struct Span {
     pub file: String, // repo-relative path, matches store::FileRecord::path
@@ -170,6 +258,8 @@ pub struct Span {
     pub end_col: u32,
 }
 
+/// One definition in the index: function, class, method, field, … with where it is and what it
+/// does.
 #[derive(Debug, Clone, Serialize)]
 pub struct Symbol {
     pub id: SymbolId,
@@ -194,18 +284,31 @@ pub struct Symbol {
     pub effects: EffectSet,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// How one symbol uses another: calls it, imports it, extends it, …
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum EdgeKind {
     Calls,
     Imports,
     Extends,
     Implements,
     Instantiates,
+    /// `src` holds a collection of `dst` values (`Vec<Box<dyn Notifier>>`,
+    /// `List<Listener>`, `Handler[]`). A list of an interface is how a
+    /// codebase runs *all* of a family rather than picking one.
+    Collects,
+    /// `src` stores a reference to function `dst` in a lookup table
+    /// (`{"index": index.run}`), to be called later by key.
+    Registers,
+    /// `src` uses function `dst` as a value without calling it: passed as
+    /// an argument (`items.map(fn)`), stored in an object (`appliesTo:
+    /// servesHttp`), returned. A real use, so `dst` isn't dead code.
+    References,
     Reads,
     Writes,
 }
 
 impl EdgeKind {
+    /// The name stored in the database.
     pub fn as_str(&self) -> &'static str {
         match self {
             EdgeKind::Calls => "calls",
@@ -213,16 +316,23 @@ impl EdgeKind {
             EdgeKind::Extends => "extends",
             EdgeKind::Implements => "implements",
             EdgeKind::Instantiates => "instantiates",
+            EdgeKind::Collects => "collects",
+            EdgeKind::Registers => "registers",
+            EdgeKind::References => "references",
             EdgeKind::Reads => "reads",
             EdgeKind::Writes => "writes",
         }
     }
+    /// The reverse of `as_str`.
     pub fn from_str(s: &str) -> Self {
         match s {
             "imports" => EdgeKind::Imports,
             "extends" => EdgeKind::Extends,
             "implements" => EdgeKind::Implements,
             "instantiates" => EdgeKind::Instantiates,
+            "collects" => EdgeKind::Collects,
+            "registers" => EdgeKind::Registers,
+            "references" => EdgeKind::References,
             "reads" => EdgeKind::Reads,
             "writes" => EdgeKind::Writes,
             _ => EdgeKind::Calls,
@@ -240,6 +350,7 @@ pub enum Confidence {
 }
 
 impl Confidence {
+    /// The name stored in the database (and shown as a tag).
     pub fn as_str(&self) -> &'static str {
         match self {
             Confidence::Exact => "exact",
@@ -247,6 +358,7 @@ impl Confidence {
             Confidence::Guess => "guess",
         }
     }
+    /// The reverse of `as_str`.
     pub fn from_str(s: &str) -> Self {
         match s {
             "exact" => Confidence::Exact,
@@ -256,6 +368,7 @@ impl Confidence {
     }
 }
 
+/// One link from `src` to `dst`: its kind, how sure Idari is, and the call site.
 #[derive(Debug, Clone, Serialize)]
 pub struct Edge {
     pub src: SymbolId,
@@ -269,23 +382,29 @@ pub struct Edge {
 /// on `rusqlite` directly, so the query layer is testable with no SQLite
 /// present in the test binary.
 pub trait GraphStore {
+    /// Adds a symbol, or updates it if its id already exists.
     fn upsert_symbol(&self, symbol: &Symbol) -> anyhow::Result<()>;
+    /// Adds an edge (duplicates are ignored).
     fn upsert_edge(&self, edge: &Edge) -> anyhow::Result<()>;
     /// Removes every symbol whose *only* spans are in `file` (cascades to
     /// that symbol's own edges/spans). A symbol with spans in other files
     /// too (partial class, Phase 3+) keeps its remaining spans.
     fn clear_file(&self, file: &str) -> anyhow::Result<()>;
 
+    /// Every symbol with this exact bare name.
     fn find_by_name(&self, name: &str) -> anyhow::Result<Vec<Symbol>>;
-    #[allow(dead_code)] // reserved: a direct by-id lookup for a future consumer (e.g. an `/api/symbol/:id` route) that already holds an id from an edge rather than a name to search by
+    /// The symbol with this id, if it exists.
     fn get(&self, id: &SymbolId) -> anyhow::Result<Option<Symbol>>;
+    /// Who uses this symbol: each incoming edge with the symbol it comes from.
     fn callers(&self, id: &SymbolId) -> anyhow::Result<Vec<(Edge, Symbol)>>;
+    /// What this symbol uses: each outgoing edge with the symbol it points to.
     fn callees(&self, id: &SymbolId) -> anyhow::Result<Vec<(Edge, Symbol)>>;
-    /// Symbols whose module is exactly `module_path` (not a prefix) —
-    /// the module's direct, undelegated definitions. Used to resolve an
-    /// import target's specific member (ARCHITECTURE.md §6) and as the
-    /// base case of the re-export chase (docs/language-notes/python.md).
-    fn symbols_in_module(&self, module_path: &str) -> anyhow::Result<Vec<Symbol>>;
+    /// The symbols named `name` whose module is exactly `module_path` (not
+    /// a prefix): an import target's member (ARCHITECTURE.md §6), and the
+    /// base case of the re-export chase. One indexed lookup, the hot path
+    /// of import resolution (never "load the module, then filter").
+    fn symbols_named_in_module(&self, module_path: &str, name: &str)
+        -> anyhow::Result<Vec<Symbol>>;
 
     /// Per-binding import record (one row per name a file's imports bind
     /// locally, not one per statement — `from x import a, b as c` is two
@@ -293,6 +412,7 @@ pub trait GraphStore {
     /// text. `member` is the original (pre-alias) name for a from-import,
     /// `None` for a plain `import module` binding.
     fn upsert_import_binding(&self, binding: &ImportBinding) -> anyhow::Result<()>;
+    /// Forgets a file's import bindings before it's re-indexed.
     fn clear_imports_of_file(&self, file: &str) -> anyhow::Result<()>;
     /// The binding a specific file gives a specific local name, if any —
     /// the lookup the re-export chase walks one hop at a time.
@@ -301,9 +421,11 @@ pub trait GraphStore {
         file: &str,
         local_name: &str,
     ) -> anyhow::Result<Option<ImportBinding>>;
+    /// A file's `import *` / `use x::*` bindings.
     fn wildcard_imports_of(&self, file: &str) -> anyhow::Result<Vec<ImportBinding>>;
 }
 
+/// What one import makes available in a file: a local name bound to a module (and member).
 #[derive(Debug, Clone)]
 pub struct ImportBinding {
     pub file: String,
