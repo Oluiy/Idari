@@ -13,14 +13,18 @@ use crate::lang::{Definition, RawImport, RawRef};
 use super::definitions::{
     handle_class, handle_enum, handle_function, handle_interface, handle_type_alias,
 };
-use super::imports::{handle_export, handle_import, handle_variable_decl};
-use super::refs::{handle_call, handle_jsx};
+use super::exports::handle_export;
+use super::imports::handle_import;
+use super::refs::{handle_call, handle_jsx, handle_new};
+use super::variables::handle_variable_decl;
 
+/// One scope being walked (file, type or function): its chain and definition.
 pub(super) struct Frame {
     pub(super) chain: String,
     pub(super) def_idx: Option<usize>,
 }
 
+/// Everything collected while walking one file, plus the stack of open scopes.
 pub(super) struct WalkState<'a> {
     pub(super) src: &'a str,
     pub(super) file: &'a str,
@@ -29,14 +33,21 @@ pub(super) struct WalkState<'a> {
     pub(super) refs: Vec<RawRef>,
     pub(super) stack: Vec<Frame>,
     pub(super) module_effects: EffectSet,
+    /// How many anonymous function bodies (callbacks, arrows, object
+    /// methods) enclose the current node. Anything declared inside one is a
+    /// local, even at the top level of the file: `describe(() => { const
+    /// lines = ... })` must not produce a top-level `lines`.
+    pub(super) fn_depth: usize,
 }
 
+/// What walking one file produced: definitions, imports, references.
 pub(super) struct WalkResult {
     pub(super) defs: Vec<Definition>,
     pub(super) imports: Vec<RawImport>,
     pub(super) refs: Vec<RawRef>,
 }
 
+/// Walks a parsed file once, collecting definitions, imports and references.
 pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     let mut state = WalkState {
         src,
@@ -49,6 +60,7 @@ pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
             def_idx: None,
         }],
         module_effects: EffectSet::default(),
+        fn_depth: 0,
     };
     walk_children(tree.root_node(), &mut state);
 
@@ -74,10 +86,12 @@ pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     }
 }
 
+/// A node's source text (empty if it isn't valid UTF-8).
 pub(super) fn text<'a>(node: Node, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }
 
+/// A node's position as a `Span` in `file`.
 pub(super) fn span_of(node: Node, file: &str) -> Span {
     let s = node.start_position();
     let e = node.end_position();
@@ -90,12 +104,15 @@ pub(super) fn span_of(node: Node, file: &str) -> Span {
     }
 }
 
+/// The chain of the innermost open scope (`Type.method`).
 pub(super) fn current_chain(state: &WalkState) -> String {
     state.stack.last().unwrap().chain.clone()
 }
+/// The definition of the innermost open scope, if inside one.
 pub(super) fn current_def_idx(state: &WalkState) -> Option<usize> {
     state.stack.last().unwrap().def_idx
 }
+/// Marks the current definition (or the file, at top level) with an effect.
 pub(super) fn tag_effect(state: &mut WalkState, apply: impl Fn(&mut EffectSet)) {
     match current_def_idx(state) {
         Some(i) => apply(&mut state.defs[i].effects),
@@ -103,6 +120,7 @@ pub(super) fn tag_effect(state: &mut WalkState, apply: impl Fn(&mut EffectSet)) 
     }
 }
 
+/// Private when named `_x` or `#x`, else public.
 pub(super) fn visibility_of(name: &str) -> Visibility {
     if name.starts_with('_') || name.starts_with('#') {
         Visibility::Private
@@ -137,6 +155,14 @@ pub(super) fn dotted_chain(node: Node, src: &str) -> Option<Vec<String>> {
     }
 }
 
+/// Walks a function body, tracking depth so its locals aren't recorded as symbols.
+fn walk_function_body(node: Node, state: &mut WalkState) {
+    state.fn_depth += 1;
+    walk_children(node, state);
+    state.fn_depth -= 1;
+}
+
+/// Walks every child of a node.
 pub(super) fn walk_children(node: Node, state: &mut WalkState) {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
@@ -165,9 +191,21 @@ pub(super) fn walk_node(node: Node, state: &mut WalkState) {
             handle_call(node, state);
             walk_children(node, state);
         }
+        "new_expression" => {
+            handle_new(node, state);
+            walk_children(node, state);
+        }
         "jsx_opening_element" | "jsx_self_closing_element" => {
             handle_jsx(node, state);
             walk_children(node, state);
+        }
+        // Anonymous function bodies: callbacks, arrows, and methods written
+        // inside an object literal (class methods are handled elsewhere).
+        "arrow_function" | "function_expression" | "generator_function" => {
+            walk_function_body(node, state)
+        }
+        "method_definition" if node.parent().is_some_and(|p| p.kind() == "object") => {
+            walk_function_body(node, state)
         }
         _ => walk_children(node, state),
     }

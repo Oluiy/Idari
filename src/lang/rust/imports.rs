@@ -7,10 +7,12 @@
 
 use tree_sitter::Node;
 
+use crate::graph::Span;
 use crate::lang::{ImportedName, RawImport};
 
 use super::walker::{current_chain, span_of, text, WalkState};
 
+/// Records a `use` (nested `{a, b}` groups, globs and `as` renames included).
 pub(super) fn handle_use_declaration(node: Node, state: &mut WalkState) {
     let span = span_of(node, state.file);
     let container = current_chain(state);
@@ -70,10 +72,34 @@ pub(super) fn handle_use_declaration(node: Node, state: &mut WalkState) {
     }
 }
 
+/// `mod name;` as a module binding, resolved through the same `self::`
+/// rule as `use self::name;`, so the resolver needs no special case.
+pub(super) fn bind_child_module(name: &str, span: Span, state: &mut WalkState) {
+    state.imports.push(RawImport {
+        module: format!("self::{name}"),
+        relative_level: 0,
+        from_import: false,
+        names: vec![ImportedName {
+            name: name.to_string(),
+            alias: None,
+            wildcard: false,
+        }],
+        type_only: false,
+        span,
+        container: String::new(),
+    });
+}
+
 /// Walks a use-tree node, accumulating the path prefix, and emits
 /// `(full path, locally bound name, is_wildcard)` per leaf.
 fn flatten(node: Node, prefix: &[String], src: &str, out: &mut Vec<(Vec<String>, String, bool)>) {
     match node.kind() {
+        // `use crate::render::{self, Level}`: `self` in a list is the
+        // module itself, bound as `render`, not a member called `self`.
+        "self" if !prefix.is_empty() => {
+            let module = prefix.last().cloned().unwrap_or_default();
+            out.push((prefix.to_vec(), module, false));
+        }
         "identifier" | "crate" | "self" | "super" | "metavariable" => {
             let name = text(node, src).to_string();
             let mut path = prefix.to_vec();

@@ -9,6 +9,7 @@ use std::path::Path;
 use crate::graph::Confidence;
 use crate::lang::{ImportResolver, ProjectContext, RawImport, Resolved};
 
+/// Resolves Go import paths to package directories, using go.mod's module path.
 #[derive(Default)]
 pub struct GoResolver {
     /// The `module` line from go.mod, e.g. `github.com/org/repo`. Empty

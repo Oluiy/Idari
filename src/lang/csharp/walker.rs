@@ -16,11 +16,18 @@ use super::definitions::{handle_field, handle_property, handle_type_declaration}
 use super::imports::handle_using_directive;
 use super::refs::{handle_invocation, handle_object_creation};
 
+/// One scope being walked (file, type or method): its chain and definition.
 pub(super) struct Frame {
     pub(super) chain: String,
     pub(super) def_idx: Option<usize>, // None = top level (outside any type)
+    /// Declared types of the names this scope introduces: a type's fields,
+    /// properties and primary-constructor parameters, or a method's
+    /// parameters. How `_service.Run()` is read as `IService.Run()`
+    /// (`receivers.rs`).
+    pub(super) types: Vec<(String, String)>,
 }
 
+/// Everything collected while walking one file, plus the stack of open scopes.
 pub(super) struct WalkState<'a> {
     pub(super) src: &'a str,
     pub(super) file: &'a str,
@@ -31,12 +38,14 @@ pub(super) struct WalkState<'a> {
     pub(super) module_effects: EffectSet,
 }
 
+/// What walking one file produced: definitions, imports, references.
 pub(super) struct WalkResult {
     pub(super) defs: Vec<Definition>,
     pub(super) imports: Vec<RawImport>,
     pub(super) refs: Vec<RawRef>,
 }
 
+/// Walks a parsed file once, collecting definitions, imports and references.
 pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     let mut state = WalkState {
         src,
@@ -47,6 +56,7 @@ pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
         stack: vec![Frame {
             chain: String::new(),
             def_idx: None,
+            types: Vec::new(),
         }],
         module_effects: EffectSet::default(),
     };
@@ -74,10 +84,12 @@ pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     }
 }
 
+/// A node's source text (empty if it isn't valid UTF-8).
 pub(super) fn text<'a>(node: Node, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }
 
+/// A node's position as a `Span` in `file`.
 pub(super) fn span_of(node: Node, file: &str) -> Span {
     let s = node.start_position();
     let e = node.end_position();
@@ -90,12 +102,15 @@ pub(super) fn span_of(node: Node, file: &str) -> Span {
     }
 }
 
+/// The chain of the innermost open scope (`Namespace.Class.Method`).
 pub(super) fn current_chain(state: &WalkState) -> String {
     state.stack.last().unwrap().chain.clone()
 }
+/// The definition of the innermost open scope, if inside one.
 pub(super) fn current_def_idx(state: &WalkState) -> Option<usize> {
     state.stack.last().unwrap().def_idx
 }
+/// Marks the current definition (or the file, at top level) with an effect.
 pub(super) fn tag_effect(state: &mut WalkState, apply: impl Fn(&mut EffectSet)) {
     match current_def_idx(state) {
         Some(i) => apply(&mut state.defs[i].effects),
@@ -113,6 +128,7 @@ pub(super) fn has_modifier(node: Node, src: &str, keyword: &str) -> bool {
         .any(|c| c.kind() == "modifier" && text(c, src) == keyword)
 }
 
+/// A declaration's visibility, from its modifiers.
 pub(super) fn visibility_of(node: Node, src: &str) -> Visibility {
     if has_modifier(node, src, "public") {
         Visibility::Public
@@ -125,6 +141,7 @@ pub(super) fn visibility_of(node: Node, src: &str) -> Visibility {
     }
 }
 
+/// A declaration's `[Attribute]`s, as `Attr`s.
 pub(super) fn annotation_attrs(node: Node, src: &str) -> Vec<Attr> {
     let mut cursor = node.walk();
     node.children(&mut cursor)
@@ -170,6 +187,7 @@ pub(super) fn dotted_chain(node: Node, src: &str) -> Option<Vec<String>> {
     }
 }
 
+/// Walks every child of a node.
 pub(super) fn walk_children(node: Node, state: &mut WalkState) {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
@@ -177,6 +195,7 @@ pub(super) fn walk_children(node: Node, state: &mut WalkState) {
     }
 }
 
+/// Dispatches one node to its handler by kind, else walks into it.
 pub(super) fn walk_node(node: Node, state: &mut WalkState) {
     match node.kind() {
         "class_declaration"
@@ -194,7 +213,19 @@ pub(super) fn walk_node(node: Node, state: &mut WalkState) {
         "using_directive" => handle_using_directive(node, state),
         "invocation_expression" => {
             handle_invocation(node, state);
-            walk_children(node, state);
+            // `Enqueue<IJob>(j => j.Run())`: `j` is an `IJob` inside.
+            let types = super::receivers::lambda_param_types(node, state.src);
+            if types.is_empty() {
+                walk_children(node, state);
+            } else {
+                state.stack.push(Frame {
+                    chain: current_chain(state),
+                    def_idx: current_def_idx(state),
+                    types,
+                });
+                walk_children(node, state);
+                state.stack.pop();
+            }
         }
         "object_creation_expression" | "implicit_object_creation_expression" => {
             handle_object_creation(node, state);

@@ -24,6 +24,7 @@ use crate::lang::{ImportedName, RawImport};
 
 use super::walker::{current_chain, dotted_chain, span_of, WalkState};
 
+/// Records a `using Namespace;` (aliases `using X = Y;` are skipped).
 pub(super) fn handle_using_directive(node: Node, state: &mut WalkState) {
     if node.child_by_field_name("name").is_some() {
         return; // alias form `using X = Y;`

@@ -14,12 +14,14 @@ use super::definitions::{decorator_attrs, handle_assignment, handle_class, handl
 use super::imports::{handle_import_from, handle_import_statement};
 use super::refs::handle_call;
 
+/// One scope being walked (file, type or function): its chain and definition.
 pub(super) struct Frame {
     pub(super) chain: String,
     pub(super) is_class: bool,
     pub(super) def_idx: Option<usize>, // None = module level
 }
 
+/// Everything collected while walking one file, plus the stack of open scopes.
 pub(super) struct WalkState<'a> {
     pub(super) src: &'a str,
     pub(super) file: &'a str,
@@ -33,12 +35,14 @@ pub(super) struct WalkState<'a> {
     pub(super) type_only_depth: u32,
 }
 
+/// What walking one file produced: definitions, imports, references.
 pub(super) struct WalkResult {
     pub(super) defs: Vec<Definition>,
     pub(super) imports: Vec<RawImport>,
     pub(super) refs: Vec<RawRef>,
 }
 
+/// Walks a parsed file once, collecting definitions, imports and references.
 pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     let mut state = WalkState {
         src,
@@ -92,10 +96,12 @@ pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     }
 }
 
+/// A node's source text (empty if it isn't valid UTF-8).
 pub(super) fn text<'a>(node: Node, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }
 
+/// A node's position as a `Span` in `file`.
 pub(super) fn span_of(node: Node, file: &str) -> Span {
     let start = node.start_position();
     let end = node.end_position();
@@ -108,20 +114,25 @@ pub(super) fn span_of(node: Node, file: &str) -> Span {
     }
 }
 
+/// The chain of the innermost open scope (`Type.method`).
 pub(super) fn current_chain(state: &WalkState) -> String {
     state.stack.last().unwrap().chain.clone()
 }
+/// Whether the innermost open scope is a class body.
 pub(super) fn current_is_class(state: &WalkState) -> bool {
     state.stack.last().unwrap().is_class
 }
+/// Whether the innermost open scope is a function body.
 pub(super) fn current_is_function(state: &WalkState) -> bool {
     let f = state.stack.last().unwrap();
     !f.is_class && f.def_idx.is_some()
 }
+/// The definition of the innermost open scope, if inside one.
 pub(super) fn current_def_idx(state: &WalkState) -> Option<usize> {
     state.stack.last().unwrap().def_idx
 }
 
+/// Marks the current definition (or the file, at top level) with an effect.
 pub(super) fn tag_effect(state: &mut WalkState, apply: impl Fn(&mut EffectSet)) {
     match current_def_idx(state) {
         Some(i) => apply(&mut state.defs[i].effects),
@@ -129,6 +140,7 @@ pub(super) fn tag_effect(state: &mut WalkState, apply: impl Fn(&mut EffectSet)) 
     }
 }
 
+/// Private when named `_x` (dunders like `__init__` are public), else public.
 pub(super) fn visibility_of(name: &str) -> Visibility {
     if name.starts_with("__") && name.ends_with("__") && name.len() > 4 {
         Visibility::Public
@@ -139,6 +151,7 @@ pub(super) fn visibility_of(name: &str) -> Visibility {
     }
 }
 
+/// The docstring at the start of a module, class or function body.
 pub(super) fn docstring_of(scope: Node, src: &str) -> Option<String> {
     // `scope` is a function/class body ("block") or the module root.
     let mut cursor = scope.walk();
@@ -162,6 +175,7 @@ pub(super) fn docstring_of(scope: Node, src: &str) -> Option<String> {
     Some(trimmed.chars().take(500).collect())
 }
 
+/// A list or tuple of string literals (`__all__ = ["a", "b"]`), if that's what it is.
 pub(super) fn parse_string_list(node: Node, src: &str) -> Option<Vec<String>> {
     if node.kind() != "list" && node.kind() != "tuple" {
         return None;
@@ -196,6 +210,7 @@ pub(super) fn dotted_chain(node: Node, src: &str) -> Option<Vec<String>> {
     }
 }
 
+/// Walks every child of a node.
 pub(super) fn walk_children(node: Node, state: &mut WalkState) {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {

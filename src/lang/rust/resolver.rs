@@ -5,6 +5,7 @@
 use crate::graph::Confidence;
 use crate::lang::{ImportResolver, ProjectContext, RawImport, Resolved};
 
+/// Resolves `use` paths (`crate::`, `self::`, `super::`) to modules in the crate.
 pub struct RustResolver;
 
 impl ImportResolver for RustResolver {
@@ -43,11 +44,19 @@ impl ImportResolver for RustResolver {
                 base.extend(parts[ups..].iter().map(|s| s.to_string()));
                 base
             }
-            // A bare path is an external crate (`serde::Deserialize`) —
-            // or, in a 2015-edition crate, a local module, which isn't
-            // distinguishable without reading the edition. Treated as
-            // external; a wrong-but-visible classification rather than a
-            // fabricated internal edge.
+            // A bare path naming a child module (`pub use resolver::X;`
+            // after `mod resolver;`) is local: Rust 2018 resolves names in
+            // scope before crate names. Checked against modules actually
+            // indexed, so it can't invent an internal edge.
+            _ if ctx.modules.contains_key(&format!("{from_module}::{first}")) => from_module
+                .split("::")
+                .map(|s| s.to_string())
+                .chain(parts.iter().map(|s| s.to_string()))
+                .collect(),
+            // Otherwise an external crate (`serde::Deserialize`), or a
+            // 2015-edition local path that can't be told apart without the
+            // edition. Treated as external: a wrong-but-visible
+            // classification rather than a made-up internal edge.
             _ => return (Resolved::External(raw.module.clone()), Confidence::Exact),
         };
 

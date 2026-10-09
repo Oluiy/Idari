@@ -4,13 +4,14 @@
 
 use tree_sitter::Node;
 
-use crate::graph::{EffectSet, SymbolKind};
+use crate::graph::{Attr, EffectSet, SymbolKind};
 use crate::lang::Definition;
 
 use super::walker::{
     current_chain, span_of, text, visibility_of, walk_children, walk_node, Frame, WalkState,
 };
 
+/// Adds one definition to the walk's results.
 fn push_def(
     state: &mut WalkState,
     name: String,
@@ -35,6 +36,7 @@ fn push_def(
     state.defs.len() - 1
 }
 
+/// Records a top-level `func`, then walks its body.
 pub(super) fn handle_function(node: Node, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
@@ -96,6 +98,7 @@ fn receiver_type_name(node: Node, src: &str) -> Option<String> {
     out
 }
 
+/// Records a method (`func (s *Store) Get()`) under its receiver type, then walks its body.
 pub(super) fn handle_method(node: Node, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
@@ -125,10 +128,22 @@ pub(super) fn handle_method(node: Node, state: &mut WalkState) {
         chain: new_chain,
         def_idx: Some(idx),
     });
+    let outer_receiver = state.receiver.replace(receiver_var_name(node, state.src));
     if let Some(body) = node.child_by_field_name("body") {
         walk_children(body, state);
     }
+    state.receiver = outer_receiver;
     state.stack.pop();
+}
+
+/// `s` in `func (s *Store) Save()`. Empty when the receiver is unnamed
+/// (`func (*Store) Save()`), which then matches no call.
+fn receiver_var_name(node: Node, src: &str) -> String {
+    node.child_by_field_name("receiver")
+        .and_then(|list| list.named_child(0))
+        .and_then(|param| param.child_by_field_name("name"))
+        .map(|n| text(n, src).to_string())
+        .unwrap_or_default()
 }
 
 /// `type X struct {…}` / `type X interface {…}` / `type X = Y`. One
@@ -168,6 +183,42 @@ pub(super) fn handle_type_decl(node: Node, state: &mut WalkState) {
             spec,
             Some(format!("{label} {name}")),
         );
+        if let (SymbolKind::Interface, Some(body), true) = (kind, underlying, container.is_empty())
+        {
+            push_interface_methods(body, &name, state);
+        }
+    }
+}
+
+/// An interface's method set, as `Method`s owned by the interface, the
+/// same shape Java/C#/TS interface methods already have. Go types satisfy
+/// interfaces implicitly, so this method set is the only evidence
+/// `query::patterns` has for which types implement it. Tagged `abstract`
+/// so a declaration, which nothing calls directly, isn't reported as dead
+/// code.
+fn push_interface_methods(body: Node, interface: &str, state: &mut WalkState) {
+    let mut cursor = body.walk();
+    for elem in body
+        .named_children(&mut cursor)
+        .filter(|c| matches!(c.kind(), "method_elem" | "method_spec"))
+    {
+        let Some(name_node) = elem.child_by_field_name("name") else {
+            continue;
+        };
+        let name = text(name_node, state.src).to_string();
+        let signature = Some(text(elem, state.src).to_string());
+        let idx = push_def(
+            state,
+            name,
+            SymbolKind::Method,
+            interface.to_string(),
+            elem,
+            signature,
+        );
+        state.defs[idx].attrs.push(Attr {
+            name: "abstract".to_string(),
+            type_only: false,
+        });
     }
 }
 
@@ -186,23 +237,37 @@ pub(super) fn handle_const_or_var(node: Node, state: &mut WalkState) {
         .children(&mut cursor)
         .filter(|c| c.kind() == "const_spec" || c.kind() == "var_spec")
     {
+        let mut first_def = None;
         if at_package_level {
             let mut name_cursor = spec.walk();
             for name_node in spec.children_by_field_name("name", &mut name_cursor) {
                 let name = text(name_node, state.src).to_string();
-                push_def(
+                let idx = push_def(
                     state,
-                    name,
+                    name.clone(),
                     SymbolKind::Const,
                     container.clone(),
                     spec,
                     None,
                 );
+                first_def.get_or_insert((name, idx));
             }
         }
-        // Initializers can contain calls worth recording either way.
+        // Initializers can contain calls worth recording either way. At
+        // package level they're walked as the variable's own scope, so
+        // `var Default = &Config{}` is `Default` constructing a Config
+        // (Singleton evidence), not the whole package doing it.
         if let Some(value) = spec.child_by_field_name("value") {
-            walk_node(value, state);
+            if let Some((name, idx)) = first_def {
+                state.stack.push(Frame {
+                    chain: name,
+                    def_idx: Some(idx),
+                });
+                walk_node(value, state);
+                state.stack.pop();
+            } else {
+                walk_node(value, state);
+            }
         }
     }
 }

@@ -30,6 +30,7 @@ fn split_package_class(dotted: &str) -> (String, Option<String>) {
     }
 }
 
+/// Records an `import` (single class, `.*` wildcard, or `static`).
 pub(super) fn handle_import_declaration(node: Node, state: &mut WalkState) {
     let mut cursor = node.walk();
     let children: Vec<Node> = node.children(&mut cursor).collect();

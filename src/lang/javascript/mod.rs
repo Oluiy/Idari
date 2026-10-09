@@ -66,9 +66,11 @@
 //!   individual symbols, only the declaration itself.
 
 mod definitions;
+mod exports;
 mod imports;
 mod refs;
 mod resolver;
+mod variables;
 mod walker;
 
 use tree_sitter::Tree;
@@ -82,8 +84,10 @@ pub use resolver::JsResolver;
 /// foo(){}`) is represented (see module doc comment above).
 const SELF: &str = "\u{0}self";
 
+/// Reads JavaScript and TypeScript files (JSX/TSX included).
 pub struct JsExtractor;
 
+/// A file's module path: its path without the extension (`src/a/util.ts` -> `src/a/util`).
 pub fn module_path_for(rel_path: &str) -> String {
     for ext in [
         ".d.ts", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",

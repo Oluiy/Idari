@@ -13,6 +13,7 @@ use super::walker::{
     WalkState,
 };
 
+/// Records a function declaration and walks its body; returns its definition's index.
 pub(super) fn handle_function(node: Node, attrs: Vec<Attr>, state: &mut WalkState) -> usize {
     let name = node
         .child_by_field_name("name")
@@ -52,6 +53,7 @@ pub(super) fn handle_function(node: Node, attrs: Vec<Attr>, state: &mut WalkStat
     idx
 }
 
+/// Records a class with its decorators and `extends`/`implements`, then its members.
 pub(super) fn handle_class(node: Node, attrs: Vec<Attr>, state: &mut WalkState) -> usize {
     let extra = decorator_attrs(node, state);
     let mut attrs = attrs;
@@ -110,6 +112,7 @@ pub(super) fn handle_class(node: Node, attrs: Vec<Attr>, state: &mut WalkState) 
     idx
 }
 
+/// Records each method and field in a class body.
 fn walk_class_body(body: Node, state: &mut WalkState) {
     // No `member` field to rely on here: the JS grammar's `class_body` uses
     // `field('member', ...)` but TS's own `class_body` (a separately
@@ -181,6 +184,7 @@ fn decorator_expr_attr(deco: Node, state: &mut WalkState) -> Option<Attr> {
     attr
 }
 
+/// Records one class method with its decorators, then walks its body.
 fn handle_method(node: Node, mut attrs: Vec<Attr>, state: &mut WalkState) {
     attrs.extend(decorator_attrs(node, state)); // JS-grammar shape: nested inside the node
     let name = node
@@ -272,6 +276,7 @@ fn handle_field(node: Node, mut attrs: Vec<Attr>, state: &mut WalkState) {
     }
 }
 
+/// Records a TypeScript interface and its method signatures.
 pub(super) fn handle_interface(node: Node, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
@@ -318,6 +323,7 @@ pub(super) fn handle_interface(node: Node, state: &mut WalkState) {
     });
 }
 
+/// Records a TypeScript enum.
 pub(super) fn handle_enum(node: Node, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
@@ -338,6 +344,7 @@ pub(super) fn handle_enum(node: Node, state: &mut WalkState) {
     });
 }
 
+/// Records a TypeScript `type X = …`.
 pub(super) fn handle_type_alias(node: Node, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;

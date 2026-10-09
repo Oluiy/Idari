@@ -31,7 +31,7 @@
 //! - Deliberately not modeled: interface *satisfaction*. Go interfaces are
 //!   structural — a type implements one by having the methods, with
 //!   nothing written down to read. Detecting that needs real type
-//!   analysis, which NON-GOALS.md rules out, so no `Implements` edges are
+//!   analysis, which docs/NON-GOALS.md rules out, so no `Implements` edges are
 //!   emitted for Go rather than guessed at.
 //! - Generics (type parameters) are parsed but not modeled as distinct
 //!   symbols; a generic function is one symbol, as in every other language
@@ -49,6 +49,7 @@ use crate::lang::{Definition, Lang, RawImport, RawRef, SyntaxExtractor};
 
 pub use resolver::GoResolver;
 
+/// Reads Go files: definitions, imports and references.
 pub struct GoExtractor;
 
 /// The package's directory, repo-relative — Go's importable unit.
@@ -84,12 +85,4 @@ impl SyntaxExtractor for GoExtractor {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::module_path_for;
-
-    #[test]
-    fn package_is_the_directory() {
-        assert_eq!(module_path_for("internal/store/db.go"), "internal/store");
-        assert_eq!(module_path_for("main.go"), "");
-    }
-}
+mod go_tests;

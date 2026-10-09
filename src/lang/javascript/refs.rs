@@ -5,19 +5,37 @@
 use tree_sitter::Node;
 
 use crate::graph::EdgeKind;
-use crate::lang::RawRef;
+use crate::lang::{RawImport, RawRef};
 
 use super::walker::{current_chain, dotted_chain, span_of, tag_effect, WalkState};
 
+/// Calls that read or write files.
 const IO_CALLS: &[&str] = &[
     "fs.readFile",
     "fs.writeFile",
     "fs.readFileSync",
     "fs.writeFileSync",
+    "fs.appendFile",
+    "fs.appendFileSync",
     "fs.existsSync",
     "fs.unlink",
+    "fs.unlinkSync",
     "fs.mkdir",
+    "fs.mkdirSync",
+    "fs.rm",
+    "fs.rmSync",
+    "fs.rename",
+    "fs.renameSync",
+    "fs.copyFile",
+    "fs.copyFileSync",
+    "fs.readdir",
+    "fs.readdirSync",
+    "fs.createReadStream",
+    "fs.createWriteStream",
+    "fs.chmod",
+    "fs.chmodSync",
 ];
+/// Calls that go over the network.
 const NET_CALLS: &[&str] = &[
     "fetch",
     "axios.get",
@@ -27,6 +45,7 @@ const NET_CALLS: &[&str] = &[
     "http.request",
     "https.request",
 ];
+/// Calls that open a database connection.
 const DB_CALLS: &[&str] = &[
     "mongoose.connect",
     "mysql.createConnection",
@@ -34,14 +53,52 @@ const DB_CALLS: &[&str] = &[
     "redis.createClient",
     "knex",
 ];
+/// Calls that start another program.
 const PROCESS_CALLS: &[&str] = &[
     "child_process.exec",
-    "child_process.spawn",
     "child_process.execSync",
+    "child_process.execFile",
+    "child_process.execFileSync",
+    "child_process.spawn",
+    "child_process.spawnSync",
+    "child_process.fork",
+    "execa",
+    "open", // the `open` package: launches an app for a file/URL
 ];
 
+/// The call as its *module* would name it. `spawn()` after
+/// `import { spawn } from "node:child_process"` -> `child_process.spawn`;
+/// `cp.exec()` after `import * as cp from "child_process"` ->
+/// `child_process.exec`; `readFile()` from `"node:fs/promises"` ->
+/// `fs.readFile`. `None` when the first name isn't an import binding.
+fn canonical_chain(chain: &[String], imports: &[RawImport]) -> Option<Vec<String>> {
+    let (head, rest) = chain.split_first()?;
+    imports.iter().rev().find_map(|imp| {
+        let n = imp
+            .names
+            .iter()
+            .find(|n| n.alias.as_deref().unwrap_or(&n.name) == head)?;
+        let module = imp.module.strip_prefix("node:").unwrap_or(&imp.module);
+        let module = module.strip_suffix("/promises").unwrap_or(module);
+        let mut out = vec![module.to_string()];
+        // A named import selects a member; default/namespace bind the module.
+        if imp.from_import && n.name != "default" {
+            out.push(n.name.clone());
+        }
+        out.extend(rest.iter().filter(|s| *s != "promises").cloned());
+        Some(out)
+    })
+}
+
+/// Marks the current definition with a call's effects, following import aliases.
 fn tag_effects_for_call(chain: &[String], state: &mut WalkState) {
-    let joined = chain.join(".");
+    let joined = match canonical_chain(chain, &state.imports) {
+        Some(canonical) => canonical.join("."),
+        // Not imported: a bare `open()`/`execa()` is some local function,
+        // so only global APIs (`fetch`) and dotted paths may match.
+        None if chain.len() == 1 && chain[0] != "fetch" => return,
+        None => chain.join("."),
+    };
     if IO_CALLS.contains(&joined.as_str()) {
         tag_effect(state, |e| e.io = true);
     }
@@ -59,6 +116,23 @@ fn tag_effects_for_call(chain: &[String], state: &mut WalkState) {
     }
 }
 
+/// `new Store(db)`: constructs the class, so it's an `Instantiates`
+/// reference (the same edge Java/C# `new` and Go `&T{}` produce).
+pub(super) fn handle_new(node: Node, state: &mut WalkState) {
+    let Some(ctor) = node.child_by_field_name("constructor") else {
+        return;
+    };
+    let chain = dotted_chain(ctor, state.src);
+    state.refs.push(RawRef {
+        chain: chain.clone().unwrap_or_default(),
+        kind: EdgeKind::Instantiates,
+        container: current_chain(state),
+        span: span_of(node, state.file),
+        resolvable: chain.is_some(),
+    });
+}
+
+/// Records a call as a reference, and its effects.
 pub(super) fn handle_call(node: Node, state: &mut WalkState) {
     let Some(func) = node.child_by_field_name("function") else {
         return;
@@ -68,7 +142,10 @@ pub(super) fn handle_call(node: Node, state: &mut WalkState) {
         tag_effects_for_call(c, state);
     }
     state.refs.push(RawRef {
-        chain: chain.clone().unwrap_or_default(),
+        chain: chain
+            .clone()
+            .or_else(|| crate::lang::dynamic_method_name(func, state.src).map(|n| vec![n]))
+            .unwrap_or_default(),
         kind: EdgeKind::Calls,
         container: current_chain(state),
         span: span_of(node, state.file),

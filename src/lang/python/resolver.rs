@@ -5,8 +5,10 @@
 use crate::graph::Confidence;
 use crate::lang::{ImportResolver, ProjectContext, RawImport, Resolved};
 
+/// Resolves Python imports (absolute and relative) to modules in the project.
 pub struct PythonResolver;
 
+/// Whether a path is a package's `__init__.py`.
 fn is_init_file(path: &str) -> bool {
     path.ends_with("/__init__.py")
         || path == "__init__.py"

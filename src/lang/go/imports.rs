@@ -11,6 +11,7 @@ use crate::lang::{ImportedName, RawImport};
 
 use super::walker::{current_chain, span_of, text, WalkState};
 
+/// Records each package in an `import` statement or `import ( … )` block.
 pub(super) fn handle_import_declaration(node: Node, state: &mut WalkState) {
     let span = span_of(node, state.file);
     let container = current_chain(state);
@@ -76,6 +77,7 @@ pub(super) fn handle_import_declaration(node: Node, state: &mut WalkState) {
     }
 }
 
+/// Gathers every `import_spec` under a node, however they're grouped.
 fn collect_specs<'a>(node: Node<'a>, out: &mut Vec<Node<'a>>) {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {

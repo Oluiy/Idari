@@ -11,6 +11,7 @@ use super::walker::{
     walk_children, walk_node, Frame, WalkState,
 };
 
+/// Records a type used in `extends`/`implements` as a reference of `kind`.
 fn push_type_ref(state: &mut WalkState, container_chain: &str, t: Node, kind: EdgeKind) {
     let chain = type_chain(t, state.src);
     let span = span_of(t, state.file);
@@ -90,9 +91,14 @@ pub(super) fn handle_class_like(node: Node, state: &mut WalkState) {
         }
     }
 
+    let types = node
+        .child_by_field_name("body")
+        .map(|b| super::receivers::field_types(b, state.src))
+        .unwrap_or_default();
     state.stack.push(Frame {
         chain: new_chain,
         def_idx: Some(idx),
+        types,
     });
     if let Some(body) = node.child_by_field_name("body") {
         walk_children(body, state);
@@ -133,9 +139,14 @@ pub(super) fn handle_method(node: Node, state: &mut WalkState) {
     // Methods only ever occur inside a type body in valid Java, so
     // `container` is never empty here.
     let new_chain = format!("{container}.{name}");
+    let types = node
+        .child_by_field_name("parameters")
+        .map(|p| super::receivers::parameter_types(p, state.src))
+        .unwrap_or_default();
     state.stack.push(Frame {
         chain: new_chain,
         def_idx: Some(idx),
+        types,
     });
     if let Some(body) = node.child_by_field_name("body") {
         walk_children(body, state); // abstract/interface methods have no body: nothing to recurse into
@@ -143,6 +154,7 @@ pub(super) fn handle_method(node: Node, state: &mut WalkState) {
     state.stack.pop();
 }
 
+/// Records a field declaration (one definition per declared name).
 pub(super) fn handle_field(node: Node, state: &mut WalkState) {
     let attrs = annotation_attrs(node, state.src);
     let visibility = visibility_from_modifiers(node, state.src);

@@ -10,13 +10,15 @@ use super::definitions::{
     handle_trait, handle_type_alias,
 };
 use super::imports::handle_use_declaration;
-use super::refs::handle_call;
+use super::refs::{handle_call, handle_struct_literal};
 
+/// One scope being walked (file, type or function): its chain and definition.
 pub(super) struct Frame {
     pub(super) chain: String,
     pub(super) def_idx: Option<usize>,
 }
 
+/// Everything collected while walking one file, plus the stack of open scopes.
 pub(super) struct WalkState<'a> {
     pub(super) src: &'a str,
     pub(super) file: &'a str,
@@ -31,12 +33,14 @@ pub(super) struct WalkState<'a> {
     pub(super) in_type_body: bool,
 }
 
+/// What walking one file produced: definitions, imports, references.
 pub(super) struct WalkResult {
     pub(super) defs: Vec<Definition>,
     pub(super) imports: Vec<RawImport>,
     pub(super) refs: Vec<RawRef>,
 }
 
+/// Walks a parsed file once, collecting definitions, imports and references.
 pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     let mut state = WalkState {
         src,
@@ -75,10 +79,12 @@ pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     }
 }
 
+/// A node's source text (empty if it isn't valid UTF-8).
 pub(super) fn text<'a>(node: Node, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }
 
+/// A node's position as a `Span` in `file`.
 pub(super) fn span_of(node: Node, file: &str) -> Span {
     let s = node.start_position();
     let e = node.end_position();
@@ -91,12 +97,15 @@ pub(super) fn span_of(node: Node, file: &str) -> Span {
     }
 }
 
+/// The chain of the innermost open scope (`Type.method`).
 pub(super) fn current_chain(state: &WalkState) -> String {
     state.stack.last().unwrap().chain.clone()
 }
+/// The definition of the innermost open scope, if inside one.
 pub(super) fn current_def_idx(state: &WalkState) -> Option<usize> {
     state.stack.last().unwrap().def_idx
 }
+/// Marks the current definition (or the file, at top level) with an effect.
 pub(super) fn tag_effect(state: &mut WalkState, apply: impl Fn(&mut EffectSet)) {
     match current_def_idx(state) {
         Some(i) => apply(&mut state.defs[i].effects),
@@ -133,7 +142,9 @@ pub(super) fn expr_chain(node: Node, src: &str) -> Option<Vec<String>> {
         "identifier" | "type_identifier" | "field_identifier" => {
             Some(vec![text(node, src).to_string()])
         }
-        "self" => Some(vec!["self".to_string()]),
+        // Path roots are their own node kinds, not identifiers. Missing one
+        // silently drops every `crate::a::f()` call as if it were dynamic.
+        "self" | "crate" | "super" => Some(vec![node.kind().to_string()]),
         "scoped_identifier" | "scoped_type_identifier" => {
             let name = node.child_by_field_name("name")?;
             match node.child_by_field_name("path") {
@@ -158,6 +169,7 @@ pub(super) fn expr_chain(node: Node, src: &str) -> Option<Vec<String>> {
     }
 }
 
+/// Walks every child of a node.
 pub(super) fn walk_children(node: Node, state: &mut WalkState) {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
@@ -165,6 +177,7 @@ pub(super) fn walk_children(node: Node, state: &mut WalkState) {
     }
 }
 
+/// Dispatches one node to its handler by kind, else walks into it.
 pub(super) fn walk_node(node: Node, state: &mut WalkState) {
     match node.kind() {
         "function_item" | "function_signature_item" => handle_function(node, state),
@@ -178,6 +191,10 @@ pub(super) fn walk_node(node: Node, state: &mut WalkState) {
         "use_declaration" => handle_use_declaration(node, state),
         "call_expression" => {
             handle_call(node, state);
+            walk_children(node, state);
+        }
+        "struct_expression" => {
+            handle_struct_literal(node, state);
             walk_children(node, state);
         }
         _ => walk_children(node, state),

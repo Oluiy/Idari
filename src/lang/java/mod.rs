@@ -43,6 +43,7 @@
 
 mod definitions;
 mod imports;
+mod receivers;
 mod refs;
 mod resolver;
 mod walker;
@@ -53,6 +54,7 @@ use crate::lang::{Definition, Lang, RawImport, RawRef, SyntaxExtractor};
 
 pub use resolver::JavaResolver;
 
+/// Reads Java files: definitions, imports and references.
 pub struct JavaExtractor;
 
 /// `src/main/java/com/example/Foo.java` -> `com.example`;

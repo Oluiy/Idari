@@ -48,7 +48,7 @@
 //!   shadowing an outer function name isn't distinguished. Multi-segment
 //!   chains (`self.foo()`, `obj.method()`) are resolved by their *last*
 //!   segment only, capped at `Likely` confidence, since resolving the
-//!   receiver's type is real type inference and out of scope (NON-GOALS.md).
+//!   receiver's type is real type inference and out of scope (docs/NON-GOALS.md).
 //! - `arity`/`param_hash` are always `None` for Python — Python has no
 //!   overload-based identity (docs/language-notes/python.md).
 
@@ -64,6 +64,7 @@ use crate::lang::{Definition, Lang, RawImport, RawRef, SyntaxExtractor};
 
 pub use resolver::PythonResolver;
 
+/// Reads Python files: definitions, imports and references.
 pub struct PythonExtractor;
 
 /// `pkg/sub/__init__.py` -> `pkg.sub`; `pkg/sub/mod.py` -> `pkg.sub.mod`;

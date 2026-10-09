@@ -7,6 +7,7 @@ use crate::lang::{ImportedName, RawImport};
 
 use super::walker::{current_chain, span_of, text, WalkState};
 
+/// The names an import statement binds, with their `as` aliases.
 fn extract_import_names(node: Node, src: &str) -> Vec<ImportedName> {
     let mut cursor = node.walk();
     let mut out = Vec::new();
@@ -35,6 +36,7 @@ fn extract_import_names(node: Node, src: &str) -> Vec<ImportedName> {
     out
 }
 
+/// Records `import a.b, c as d`: each name is its own binding.
 pub(super) fn handle_import_statement(node: Node, state: &mut WalkState) {
     // `import a.b, c as d` — each name is its own binding.
     let names = extract_import_names(node, state.src);
@@ -59,6 +61,7 @@ pub(super) fn handle_import_statement(node: Node, state: &mut WalkState) {
     }
 }
 
+/// Records `from x import y` (relative `from . import y` included).
 pub(super) fn handle_import_from(node: Node, state: &mut WalkState) {
     let Some(module_name_node) = node.child_by_field_name("module_name") else {
         return;

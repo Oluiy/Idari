@@ -8,6 +8,7 @@
 use crate::graph::Confidence;
 use crate::lang::{ImportResolver, ProjectContext, RawImport, Resolved};
 
+/// Resolves Java imports to packages; the package matches the directory.
 pub struct JavaResolver;
 
 impl ImportResolver for JavaResolver {

@@ -10,6 +10,7 @@ use crate::lang::{ImportResolver, PathAlias, ProjectContext, RawImport, Resolved
 
 use super::SELF;
 
+/// Resolves JS/TS imports to files, honouring tsconfig `baseUrl` and `paths` aliases.
 #[derive(Default)]
 pub struct JsResolver {
     base_url: String, // relative to project root; "" if unset
@@ -68,13 +69,8 @@ impl ImportResolver for JsResolver {
             return (Resolved::Module(from_module.to_string()), Confidence::Exact);
         }
         if raw.module.starts_with('.') {
-            let base = join_relative(from_module, &raw.module);
-            if ctx.modules.contains_key(&base) {
-                return (Resolved::Module(base), Confidence::Exact);
-            }
-            let with_index = format!("{base}/index");
-            if ctx.modules.contains_key(&with_index) {
-                return (Resolved::Module(with_index), Confidence::Exact);
+            if let Some(found) = lookup(ctx, &join_relative(from_module, &raw.module)) {
+                return (Resolved::Module(found), Confidence::Exact);
             }
             // A relative import that resolves to nothing indexed is more
             // likely a real target we can't see (a `.json`/`.css` asset,
@@ -92,12 +88,8 @@ impl ImportResolver for JsResolver {
                 for target in &alias.targets {
                     let candidate =
                         normalize_path(&join(&self.base_url, &target.replace('*', middle)));
-                    if ctx.modules.contains_key(&candidate) {
-                        return (Resolved::Module(candidate), Confidence::Exact);
-                    }
-                    let with_index = format!("{candidate}/index");
-                    if ctx.modules.contains_key(&with_index) {
-                        return (Resolved::Module(with_index), Confidence::Exact);
+                    if let Some(found) = lookup(ctx, &candidate) {
+                        return (Resolved::Module(found), Confidence::Exact);
                     }
                 }
                 // Alias pattern matched but nothing indexed at the target:
@@ -113,6 +105,26 @@ impl ImportResolver for JsResolver {
     }
 }
 
+/// Extensions an import specifier may carry that the indexed module path
+/// doesn't. ESM TypeScript (`"module": "NodeNext"`) *requires* writing
+/// `import "./fsWrite.js"` for a file that is really `fsWrite.ts`.
+const SPECIFIER_EXTENSIONS: &[&str] =
+    &[".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"];
+
+/// A module path as written, then without its extension, each also as a
+/// directory's `index`. First indexed hit wins.
+fn lookup(ctx: &ProjectContext, path: &str) -> Option<String> {
+    let bare = SPECIFIER_EXTENSIONS
+        .iter()
+        .find_map(|ext| path.strip_suffix(ext));
+    [Some(path), bare]
+        .into_iter()
+        .flatten()
+        .flat_map(|p| [p.to_string(), format!("{p}/index")])
+        .find(|candidate| ctx.modules.contains_key(candidate))
+}
+
+/// `base` + `/` + `rel`, or just `rel` when there's no base.
 fn join(base: &str, rel: &str) -> String {
     if base.is_empty() {
         rel.to_string()
@@ -144,6 +156,7 @@ fn join_relative(from_module: &str, rel: &str) -> String {
     stack.join("/")
 }
 
+/// Resolves `.` and `..` segments in a `/` path.
 fn normalize_path(p: &str) -> String {
     let mut stack: Vec<&str> = Vec::new();
     for seg in p.split('/') {

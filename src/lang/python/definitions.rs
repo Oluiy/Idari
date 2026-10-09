@@ -42,6 +42,7 @@ pub(super) fn decorator_attrs(node: Node, state: &mut WalkState) -> Vec<Attr> {
     attrs
 }
 
+/// Records a `def` (a method inside a class) with its decorators, then walks its body.
 pub(super) fn handle_function(node: Node, attrs: Vec<Attr>, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
@@ -84,12 +85,24 @@ pub(super) fn handle_function(node: Node, attrs: Vec<Attr>, state: &mut WalkStat
         is_class: false,
         def_idx: Some(idx),
     });
+    // Default values run too: `db = Depends(get_db)` and FastAPI's
+    // `user = Depends(require_role("admin"))` are how dependencies are
+    // wired, and are often a function's only use.
+    if let Some(params) = node.child_by_field_name("parameters") {
+        let mut cursor = params.walk();
+        for p in params.named_children(&mut cursor) {
+            if let Some(value) = p.child_by_field_name("value") {
+                walk_node(value, state);
+            }
+        }
+    }
     if let Some(body) = node.child_by_field_name("body") {
         walk_children(body, state);
     }
     state.stack.pop();
 }
 
+/// Records a class with its bases and decorators, then walks its body.
 pub(super) fn handle_class(node: Node, attrs: Vec<Attr>, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
@@ -155,6 +168,7 @@ pub(super) fn handle_class(node: Node, attrs: Vec<Attr>, state: &mut WalkState) 
     state.stack.pop();
 }
 
+/// Records assignments outside functions as constants, and reads `__all__`.
 pub(super) fn handle_assignment(node: Node, state: &mut WalkState) {
     let left = node.child_by_field_name("left");
     let right = node.child_by_field_name("right");
