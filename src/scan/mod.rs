@@ -40,6 +40,9 @@ use crate::graph::GraphStore;
 use crate::lang::Lang;
 use crate::store::{FileRecord, Store};
 
+mod generated;
+pub use generated::is_generated;
+
 /// Files larger than this are skipped as "almost certainly not hand-written
 /// source" (vendored bundles, generated code, lockfiles that slipped past
 /// gitignore). Not user-configurable yet; revisit if that proves wrong.
@@ -68,6 +71,9 @@ pub fn list_source_files(root: &Path) -> Vec<(String, PathBuf, Lang)> {
         let Some(rel_path) = relative_utf8_path(root, abs_path) else {
             continue;
         };
+        if is_generated(&rel_path) {
+            continue;
+        }
         let Some(lang) = abs_path
             .extension()
             .and_then(|e| e.to_str())
@@ -80,6 +86,7 @@ pub fn list_source_files(root: &Path) -> Vec<(String, PathBuf, Lang)> {
     out
 }
 
+/// What a scan found: file counts by change, and which files need re-indexing.
 #[derive(Debug, Default)]
 pub struct ScanOutcome {
     pub added: usize,
@@ -91,15 +98,27 @@ pub struct ScanOutcome {
     /// (src/index.rs) needs to (re)extract. Unchanged files are
     /// deliberately excluded (that's the incremental win).
     pub changed: Vec<String>,
+    /// Unchanged files whose links into a changed/removed file were lost
+    /// with it: re-resolve them too, or `explain` would show their calls
+    /// vanish after an unrelated edit. (Their content is the same, so this
+    /// only rebuilds links.)
+    pub relinked: Vec<String>,
 }
 
-pub fn scan(root: &Path, store: &Store) -> Result<ScanOutcome> {
+/// `full`: treat every file as changed regardless of its content hash —
+/// needed to make a new pin (`idari pin`) or an Idari upgrade with improved
+/// resolution logic actually take effect. The normal incremental path only
+/// re-resolves a file when its *content* changed; a pin changes how a
+/// file's existing content resolves without touching the file at all, so
+/// without this, "run `idari index` again" would silently do nothing.
+pub fn scan(root: &Path, store: &Store, full: bool) -> Result<ScanOutcome> {
     let root = root
         .canonicalize()
         .with_context(|| format!("resolving root {}", root.display()))?;
 
     let mut outcome = ScanOutcome::default();
     let mut seen: HashSet<String> = HashSet::new();
+    let mut linking: HashSet<String> = HashSet::new();
     let now = unix_now();
 
     for (rel_path, abs_path, lang) in list_source_files(&root) {
@@ -136,11 +155,14 @@ pub fn scan(root: &Path, store: &Store) -> Result<ScanOutcome> {
         let hash = blake3::hash(&bytes).to_hex().to_string();
 
         match store.file_hash(&rel_path)? {
-            Some(existing) if existing == hash => {
+            Some(existing) if existing == hash && !full => {
                 outcome.unchanged += 1;
                 continue; // true no-op: no write issued for this row
             }
             Some(_) => {
+                // Files calling into this one lose those links when it's
+                // cleared, so they're re-resolved too (`relinked`).
+                linking.extend(store.files_linking_into(&rel_path)?);
                 // Stale symbols/edges from the old content must go before
                 // the file row (and its hash) is overwritten — otherwise a
                 // symbol whose only span was here would be orphaned with no
@@ -173,11 +195,26 @@ pub fn scan(root: &Path, store: &Store) -> Result<ScanOutcome> {
 
     for indexed_path in store.all_file_paths()? {
         if !seen.contains(&indexed_path) {
+            linking.extend(store.files_linking_into(&indexed_path)?);
             store.clear_file(&indexed_path)?; // graph rows first, same ordering reason as above
             store.delete_file(&indexed_path)?;
             outcome.removed += 1;
         }
     }
+
+    // Unchanged files that called into a changed or removed one: drop only
+    // their own links (their symbols stay, so nothing depending on *them*
+    // breaks) and hand them back to be re-resolved.
+    let changed: HashSet<&String> = outcome.changed.iter().collect();
+    let mut relinked: Vec<String> = linking
+        .into_iter()
+        .filter(|f| !changed.contains(f) && seen.contains(f))
+        .collect();
+    relinked.sort();
+    for file in &relinked {
+        store.clear_links_from(file)?;
+    }
+    outcome.relinked = relinked;
 
     Ok(outcome)
 }
@@ -193,9 +230,14 @@ fn relative_utf8_path(root: &Path, abs: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// Seconds since 1970: when a file was indexed.
 fn unix_now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
 }
+
+#[cfg(test)]
+#[path = "scan_tests.rs"]
+mod tests;
