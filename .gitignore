@@ -3,7 +3,9 @@
 
 ARCHITECTURE.md
 CONTRIBUTING.md
-NON-GOALS.md
-PUBLISHING.md
+docs/NON-GOALS.md
+docs/PUBLISHING.md
 docs/language-notes/
 npm/
+testdata/
+docs/
