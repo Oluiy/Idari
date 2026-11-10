@@ -9,3 +9,5 @@ docs/language-notes/
 npm/
 testdata/
 docs/
+
+.DS_Store
