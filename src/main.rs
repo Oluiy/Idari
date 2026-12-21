@@ -55,7 +55,11 @@ fn main() -> Result<()> {
             json,
             include_tests,
         } => commands::tour::run(&path, json, include_tests),
-        Command::Routes { path, json } => commands::routes::run(&path, json),
+        Command::Routes {
+            path,
+            json,
+            include_tests,
+        } => commands::routes::run(&path, json, include_tests),
         Command::Pin {
             caller,
             ref_name,

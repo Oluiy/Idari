@@ -163,6 +163,11 @@ pub enum Command {
         /// Print the full result as JSON instead of formatted text.
         #[arg(short, long)]
         json: bool,
+        /// List the test calls that hit each route. Off by default: a test
+        /// exercising an endpoint isn't the frontend, and one endpoint can
+        /// have a dozen, so they're summarised as a count instead.
+        #[arg(long)]
+        include_tests: bool,
     },
     /// Start the local web UI over the current index: an overview, a
     /// dependency graph, and a search box. Binds to 127.0.0.1 only — never

@@ -29,22 +29,32 @@ function request(method, path) {
 /** Same route: one handler row. */
 const sameRow = (a, b) => a.symbol === b.symbol && a.file === b.file && a.line === b.line;
 
-/** One route: its callers (tagged http) → request → handler. */
+/**
+ * One route: its callers (tagged http) → request → handler. Test calls are
+ * summarised as a count, not listed: a test exercising the endpoint proves
+ * coverage, but it isn't the frontend, and one route can have a dozen.
+ */
 function routeRow(route, links, onSelect) {
   const row = el("div", "route-row");
   const callers = el("div", "route-callers");
-  if (links.length) {
-    for (const l of links) {
-      const c = end(l.call, onSelect);
-      const tags = el("div", "route-tags");
-      tags.append(chip("http", "blue"));
-      const conf = confidenceChip(l.confidence);
-      if (conf) tags.append(conf);
-      c.append(tags);
-      callers.append(c);
-    }
-  } else {
-    callers.append(el("span", "faint", "no caller in this repo"));
+  const app = links.filter((l) => !l.is_test);
+  const tests = links.filter((l) => l.is_test);
+  for (const l of app) {
+    const c = end(l.call, onSelect);
+    const tags = el("div", "route-tags");
+    tags.append(chip("http", "blue"));
+    const conf = confidenceChip(l.confidence);
+    if (conf) tags.append(conf);
+    c.append(tags);
+    callers.append(c);
+  }
+  if (!app.length) {
+    callers.append(el("span", "faint", tests.length ? "only called by tests" : "no caller in this repo"));
+  }
+  if (tests.length) {
+    const t = chip(`${plural(tests.length, "test call")}`);
+    t.title = tests.map((l) => `${endName(l.call)} (${l.call.file}:${l.call.line})`).join("\n");
+    callers.append(t);
   }
   row.append(callers, el("span", "route-arrow", "→"), request(route.method, route.path), el("span", "route-arrow", "→"), end(route, onSelect));
   return row;
@@ -56,7 +66,7 @@ function fileCard(file, routes, report, onSelect) {
   const head = el("div", "entry-group-head");
   const title = el("div");
   title.append(el("h3", "card-title", file.split("/").pop()), pathLabel(file));
-  const linked = routes.filter((r) => report.links.some((l) => sameRow(l.route, r))).length;
+  const linked = routes.filter((r) => report.links.some((l) => sameRow(l.route, r) && !l.is_test)).length;
   head.append(title, el("span", "count-pill", `${linked} of ${plural(routes.length, "route")} called`));
   const cols = el("div", "route-row route-head");
   ["Frontend caller", "", "Request", "", "Backend handler"].forEach((t) => cols.append(el("span", null, t)));
@@ -66,7 +76,7 @@ function fileCard(file, routes, report, onSelect) {
 }
 
 /** Requests that reach no route in this repo, listed first so they get checked. */
-function unmatchedCard(calls, onSelect) {
+function unmatchedCard(calls, testCount, onSelect) {
   const card = el("div", "card route-unmatched");
   card.append(
     el("h3", "card-title", "Calls that reach no route here"),
@@ -76,6 +86,9 @@ function unmatchedCard(calls, onSelect) {
     const row = el("div", "route-row");
     row.append(end(c, onSelect), el("span", "route-arrow", "→"), request(c.method, c.path), el("span", "route-arrow", "→"), el("span", "faint", "nothing in this repo"));
     card.append(row);
+  }
+  if (testCount) {
+    card.append(el("p", "faint", `${plural(testCount, "more request")} from test files, not shown.`));
   }
   return card;
 }
@@ -90,7 +103,8 @@ export function renderRoutes(container, report, onSelect) {
   });
   const routes = report?.routes || [];
   const unmatched = report?.unmatched || [];
-  if (!routes.length && !unmatched.length) {
+  const unmatchedTests = report?.unmatched_tests || [];
+  if (!routes.length && !unmatched.length && !unmatchedTests.length) {
     container.append(empty(
       "No HTTP routes or calls found in this code.",
       "Idari looks for routes in C# (ASP.NET [HttpGet], app.MapGet), Java (Spring @GetMapping), Python (FastAPI/Flask @router.get), JavaScript/TypeScript (Express app.get, NestJS @Get), Go (http.HandleFunc, gin/echo r.GET) and Rust (axum .route), and for requests like fetch, axios, HttpClient and requests.get. A project without a web server (a CLI or library) has none. If the index is old, run `idari index` to refresh it.",
@@ -99,11 +113,11 @@ export function renderRoutes(container, report, onSelect) {
     return;
   }
 
-  const connected = routes.filter((r) => report.links.some((l) => sameRow(l.route, r))).length;
+  const connected = routes.filter((r) => report.links.some((l) => sameRow(l.route, r) && !l.is_test)).length;
   const stats = el("div", "stats page-stats");
   stats.append(
     stat(routes.length, "routes the backend serves"),
-    stat(connected, "called from code in this repo", "good"),
+    stat(connected, "called from app code in this repo", "good"),
     stat(unmatched.length, "calls that reach no route", unmatched.length ? "warn" : ""),
   );
   const note = el("p", "muted");
@@ -130,7 +144,9 @@ export function renderRoutes(container, report, onSelect) {
       byFile.get(r.file).push(r);
     }
     const shownUnmatched = unmatched.filter((c) => !q || text(c).includes(q));
-    if (shownUnmatched.length) body.append(unmatchedCard(shownUnmatched, onSelect));
+    if (shownUnmatched.length || unmatchedTests.length) {
+      body.append(unmatchedCard(shownUnmatched, q ? 0 : unmatchedTests.length, onSelect));
+    }
     const list = el("div", "grid");
     for (const [file, rs] of byFile) list.append(fileCard(file, rs, report, onSelect));
     body.append(list);
