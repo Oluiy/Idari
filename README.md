@@ -77,9 +77,22 @@ After the code changes, re-run `idari index` and refresh the browser — no need
 - **It says "possibly unused", not "dead".** Code called by name at runtime is invisible to any static tool, and Idari says so rather than pretending otherwise.
 - **Fast enough to leave open.** A 1,000-file C# repo: full index ~15 s, `explain` under 0.3 s.
 
-## Works with buildquick
+## Use it with agbar
 
-Idari tells you *what your code is and what changed*; [buildquick](https://github.com/Oluiy/aggregator) tells you *whether it's any good, and teaches you why*. After an AI session: `idari changes` to see what happened, `buildquick check` to see whether it's sound.
+Idari and [agbar](https://github.com/Oluiy/agbar) are meant to be used together. Idari tells you
+*what your code is and what changed*; agbar tells you *whether it's any good, and teaches you
+why*. Neither uses AI.
+
+| You need to… | Use |
+|---|---|
+| Find where a feature goes, and the convention to follow | `idari tour`, `idari map` |
+| See what you (or an agent) actually changed, and what you forgot to wire up | `idari changes` |
+| Check the code is safe for production: secrets, timeouts, unbounded queries, rate limits | `agbar check` |
+| Learn why a finding matters, or learn the concept from scratch | `agbar concepts <word>`, `agbar learn` |
+
+```sh
+npm install -g idari @oluiy/agbar
+```
 
 ## Learn more
 
