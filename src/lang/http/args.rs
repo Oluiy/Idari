@@ -19,7 +19,6 @@ const CONCAT: &[&str] = &[
     "concatenated_string",
 ];
 
-/// A node's source text (empty if it isn't valid UTF-8).
 pub(super) fn text<'a>(node: Node, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }

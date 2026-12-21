@@ -89,7 +89,7 @@ pub enum Command {
         idari explain PaymentProcessor\n  \
         idari explain run --path ../other-repo\n  \
         idari explain used --level novice       # plain-language summary\n  \
-        idari explain Foo --level architect     # adds blast radius\n\n\
+        idari explain Foo --level architect     # adds what else a change would reach\n\n\
         Requires `idari index` to have been run on this path first."))]
     Explain {
         /// Bare name of a function/class/method/etc. to look up — e.g.
@@ -103,13 +103,13 @@ pub enum Command {
         #[arg(short, long)]
         json: bool,
         /// Audience: novice (plain language), dev (signatures/locations,
-        /// default), or architect (adds blast radius).
+        /// default), or architect (adds what else a change would reach).
         #[arg(short, long, value_enum, default_value_t = Level::Dev)]
         level: Level,
     },
-    /// Show the architecture overview: hotspots (highest fan-in),
-    /// possibly-dead code (no detected callers), and module-level import
-    /// cycles — from the current index. Requires `idari index` first.
+    /// Show the architecture overview: hotspots (the code the most other
+    /// code depends on), possibly-dead code (no detected callers), and
+    /// modules that import each other in a loop. Requires `idari index` first.
     #[command(after_help = colored("EXAMPLES:\n  \
         idari map\n  \
         idari map --level novice     # one-paragraph plain-language summary\n  \

@@ -1,6 +1,6 @@
-//! Read-side traversal: callers, callees, blast radius. Depends only on the
-//! `GraphStore` trait (DIP, ARCHITECTURE.md §7) — testable with an
-//! in-memory store and no SQLite in the test binary. `map` is the one
+//! Reading the graph: who calls what, and what a change would reach.
+//! Talks only to the `GraphStore` trait, never to SQLite directly, so these
+//! tests run against an in-memory store with no database involved. `map` is the one
 //! exception (see its own module doc) since it's a leaf feature that
 //! genuinely needs `Store`-specific aggregate queries.
 

@@ -57,7 +57,6 @@ pub enum PatternKind {
 }
 
 impl PatternKind {
-    /// The name shown for this kind.
     pub fn as_str(&self) -> &'static str {
         match self {
             PatternKind::Strategy => "strategy family",

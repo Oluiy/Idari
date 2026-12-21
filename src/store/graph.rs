@@ -1,6 +1,6 @@
-//! The `GraphStore` implementation — the only seam `src/query/` and
-//! `src/index.rs` use to read and write the symbol graph (DIP,
-//! ARCHITECTURE.md §7). Import-binding persistence is delegated to
+//! Where the `GraphStore` trait is implemented. Everything that reads or
+//! writes the symbol graph goes through here, so this is the only file that
+//! knows the graph lives in SQLite. Import-binding persistence is delegated to
 //! `imports.rs` to keep this file about symbols and edges.
 
 use anyhow::{Context, Result};

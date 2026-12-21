@@ -1,5 +1,5 @@
-//! `GraphStore` exercised against an in-memory store — the DIP seam
-//! ARCHITECTURE.md §7 promises: no file on disk, no other layer involved.
+//! `GraphStore` exercised against an in-memory store: no file on disk and
+//! no other layer involved, which is the point of putting a trait there.
 
 use crate::graph::{
     Confidence, Edge, EdgeKind, EffectSet, GraphStore, Span, Symbol, SymbolKind, Visibility,

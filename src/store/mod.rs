@@ -1,6 +1,6 @@
-//! SQLite-backed persistence at `<repo>/.idari/index.db`, and the
-//! `GraphStore` implementation `src/query/` depends on (DIP, ARCHITECTURE.md
-//! §7) rather than depending on `rusqlite` directly.
+//! The index on disk: SQLite at `<repo>/.idari/index.db`. This is where the
+//! `GraphStore` trait is actually implemented — `src/query/` uses that trait
+//! and never touches SQLite itself, so storage could be swapped out here.
 //!
 //! Layout — one file per table or concern:
 //! - `schema.rs`    — every table, in one place
@@ -14,8 +14,8 @@
 //! - `http.rs`      — `http_routes`/`http_calls`: URLs served and requested
 //!
 //! Edge cases handled:
-//! - WAL mode, so a concurrent `explain` read while `index` is writing
-//!   doesn't block or corrupt (ARCHITECTURE.md §5).
+//! - Write-ahead logging ("WAL" mode) is on, so reading with `explain`
+//!   while `index` is writing neither blocks nor corrupts anything.
 //! - `files.path` is repo-relative and forward-slash-normalized, so the
 //!   index is portable across a clone and stable across OS path styles.
 //! - Foreign keys with `ON DELETE CASCADE` so `clear_file` can never leave

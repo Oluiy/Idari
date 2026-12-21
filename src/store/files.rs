@@ -52,7 +52,6 @@ impl Store {
         Ok(())
     }
 
-    /// Every indexed file's path.
     pub fn all_file_paths(&self) -> Result<Vec<String>> {
         let mut stmt = self.conn.prepare("SELECT path FROM files")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
@@ -108,7 +107,6 @@ impl Store {
         Ok(())
     }
 
-    /// How many files are indexed.
     pub fn file_count(&self) -> Result<i64> {
         self.conn
             .query_row("SELECT COUNT(*) FROM files", [], |r| r.get(0))

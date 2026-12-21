@@ -130,7 +130,6 @@ impl<'a> Ctx<'a> {
             .collect()
     }
 
-    /// The symbol an edge end points at, when it's in the index.
     pub(super) fn get(&self, id: &str) -> Option<&'a Symbol> {
         self.by_id.get(id).copied()
     }

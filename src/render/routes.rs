@@ -57,7 +57,6 @@ pub(super) fn link_line(link: &HttpLink, incoming: bool) -> String {
     )
 }
 
-/// The routes report as JSON.
 pub fn routes_json(report: &HttpReport) -> Result<String> {
     Ok(serde_json::to_string_pretty(report)?)
 }

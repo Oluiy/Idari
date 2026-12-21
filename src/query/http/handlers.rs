@@ -52,7 +52,6 @@ fn pick<'a>(route_file: &str, receiver: &str, candidates: &'a [Symbol]) -> Optio
     })
 }
 
-/// A file's directory.
 fn folder(file: &str) -> Option<PathBuf> {
     Path::new(file).parent().map(Path::to_path_buf)
 }
