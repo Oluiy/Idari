@@ -87,6 +87,9 @@
   color: var(--text-2);
   background: var(--surface-2);
   white-space: nowrap;
+  /* A chip never wraps, so without this a long one overflows its card. */
+  max-width: 100%;
+  overflow: hidden;
 }
 .chip-green { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
 .chip-amber { color: var(--amber); border-color: rgba(245, 184, 61, 0.4); background: var(--amber-soft); }
