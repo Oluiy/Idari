@@ -61,13 +61,7 @@ pub fn run(path: &Path, full: bool) -> Result<()> {
 
     println!(
         "{}",
-        crate::render::index_summary(
-            outcome.added,
-            outcome.updated,
-            outcome.unchanged,
-            outcome.removed,
-            store.file_count()?
-        )
+        crate::render::index_summary(&root, &outcome, store.file_count()?, full)
     );
     for (p, reason) in &outcome.skipped {
         eprintln!("skipped {p}: {reason}");
