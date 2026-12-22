@@ -39,16 +39,7 @@ use crate::store::Store;
 use extract::{analyze_all, persist, LangContext};
 use resolve::resolve_file_refs;
 
-/// Re-extracts and re-resolves every file in `changed` (repo-relative
-/// paths), each dispatched to its own language's extractor/resolver.
-/// Method names so common across libraries (`Close`, `Get`, `Set`) that a
-/// match on the name alone, with the receiver's type unknown, isn't
-/// evidence. Shared by resolution and `explain`'s untyped callers.
-pub fn is_common_method_name(name: &str) -> bool {
-    tiers::COMMON_METHOD_NAMES.contains(&name)
-}
-
-/// Re-indexes these files: reads them, extracts, stores, then resolves their links.
+/// Re-indexes these files (repo-relative paths): reads them, extracts, stores, then resolves their links.
 pub fn index_changed_files(store: &Store, root: &Path, changed: &[String]) -> Result<()> {
     let mut sources = Vec::with_capacity(changed.len());
     for file in changed {

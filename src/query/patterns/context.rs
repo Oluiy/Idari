@@ -120,7 +120,7 @@ impl<'a> Ctx<'a> {
             .map(|m| m.name.as_str())
             .filter(|n| {
                 self.method_owners.get(n).is_some_and(|o| o.len() == 1)
-                    && !crate::index::is_common_method_name(n)
+                    && !crate::lang::conventions::is_common_method_name(n)
             })
             .collect();
         self.dynamic_calls

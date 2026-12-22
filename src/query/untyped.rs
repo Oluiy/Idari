@@ -23,7 +23,7 @@ use crate::graph::{Confidence, Edge, EdgeKind, GraphStore, Span, Symbol, SymbolK
 use crate::lang::conventions;
 use crate::store::Store;
 
-use crate::index::is_common_method_name as is_common;
+use crate::lang::conventions::is_common_method_name as is_common;
 
 use super::patterns::Patterns;
 
