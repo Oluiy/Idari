@@ -1,6 +1,6 @@
-//! Tests for `changes/mod.rs`.
+//! Tests for `changes/` (the diff and its file comparison).
 
-use super::same_ignoring_line_endings;
+use super::files::same_ignoring_line_endings;
 
 /// With `* text=auto`, git stores LF and a Windows checkout has CRLF:
 /// not an edit (a real run once reported 843 "edited" files for 10).
