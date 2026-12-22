@@ -1,5 +1,5 @@
-//! "Holds a collection of X" references, the evidence for observer /
-//! fan-out: `Vec<Box<dyn Notifier>>`, `List<Listener>`, `Handler[]`,
+//! "Holds a collection of X" references: `Vec<Box<dyn Notifier>>`,
+//! `List<Listener>`, `Handler[]`,
 //! `[]Hook`. A list of an interface is how code runs *every*
 //! implementation instead of picking one.
 //!
@@ -16,10 +16,11 @@
 //! edges where code is annotated. Maps aren't treated as collections of
 //! their values.
 
-use tree_sitter::{Node, Tree};
+use tree_sitter::Tree;
 
-use crate::graph::{EdgeKind, Span, SymbolKind};
+use crate::graph::EdgeKind;
 
+use super::nodes::{enclosing_chain, span_of};
 use super::{Definition, Lang, RawRef};
 
 /// Grammar node kinds that can hold a collection type, per language.
@@ -193,121 +194,6 @@ pub fn collection_refs(
         stack.extend(node.named_children(&mut cursor));
     }
     out
-}
-
-/// Array-literal node kinds: JS/TS, Python, Rust, Go (`[]T{...}`'s body),
-/// Java, C#.
-const ARRAY_LITERALS: &[&str] = &[
-    "array",
-    "list",
-    "array_expression",
-    "literal_value",
-    "array_initializer",
-    "collection_expression",
-];
-
-/// Records on each top-level constant initialised with an array literal of
-/// 3+ entries how many it holds, as an `entries:N` attribute. That's the
-/// evidence for table-driven code (`RULES: Rule[] = [{...}, ...]`): the
-/// rows are data, not types, so no edge could count them. Outermost literal
-/// only: a nested `[[a, b], ...]` counts rows, not cells.
-pub fn annotate_table_sizes(lang: Lang, tree: &Tree, defs: &mut [Definition]) {
-    if type_node_kinds(lang).is_empty() {
-        return;
-    }
-    let mut counted = std::collections::HashSet::new();
-    let mut queue = std::collections::VecDeque::from([tree.root_node()]);
-    while let Some(node) = queue.pop_front() {
-        let mut cursor = node.walk();
-        let children: Vec<Node> = node.named_children(&mut cursor).collect();
-        if ARRAY_LITERALS.contains(&node.kind()) {
-            if let Some(i) = enclosing_index(node, defs) {
-                let entries = children.iter().filter(|c| is_row(**c)).count();
-                if defs[i].kind.is_value() && counted.insert(i) && entries >= 3 {
-                    defs[i].attrs.push(crate::graph::Attr {
-                        name: format!("entries:{entries}"),
-                        type_only: false,
-                    });
-                }
-            }
-        }
-        queue.extend(children);
-    }
-}
-
-/// A structured row (object, dict, struct/constructor literal), as opposed
-/// to a string or number: `["a", "b"]` is an enum-like list, not a table of
-/// behaviour, and shouldn't be reported as one.
-fn is_row(entry: Node) -> bool {
-    /// Syntax nodes that are one row of a table (an object literal, a dict, a struct literal).
-    const ROW_KINDS: &[&str] = &[
-        "object", // JS/TS
-        "dictionary",
-        "call", // Python
-        "struct_expression",
-        "call_expression",                     // Rust
-        "literal_value",                       // Go `{...}` inside `[]T{...}`
-        "object_creation_expression",          // Java / C#
-        "implicit_object_creation_expression", // C# `new() {...}`
-        "anonymous_object_creation_expression",
-    ];
-    // Go wraps each element in a `literal_element`.
-    let node = match entry.kind() {
-        "literal_element" => entry.named_child(0),
-        _ => Some(entry),
-    };
-    node.is_some_and(|n| ROW_KINDS.contains(&n.kind()))
-}
-
-/// The innermost definition containing this node, by position.
-fn enclosing_index(node: Node, defs: &[Definition]) -> Option<usize> {
-    let pos = (
-        node.start_position().row as u32 + 1,
-        node.start_position().column as u32,
-    );
-    defs.iter()
-        .enumerate()
-        .filter(|(_, d)| d.kind != SymbolKind::Module)
-        .filter(|(_, d)| {
-            let s = &d.span;
-            (s.start_line, s.start_col) <= pos && pos <= (s.end_line, s.end_col)
-        })
-        .min_by_key(|(_, d)| (d.span.end_line - d.span.start_line, d.span.end_col))
-        .map(|(i, _)| i)
-}
-
-/// The `container.name` key of the smallest non-module definition whose
-/// span contains `node`, or `None` at file top level.
-pub(super) fn enclosing_chain(node: Node, defs: &[Definition]) -> Option<String> {
-    let pos = (
-        node.start_position().row as u32 + 1,
-        node.start_position().column as u32,
-    );
-    defs.iter()
-        .filter(|d| d.kind != SymbolKind::Module)
-        .filter(|d| {
-            let s = &d.span;
-            (s.start_line, s.start_col) <= pos && pos <= (s.end_line, s.end_col)
-        })
-        .min_by_key(|d| (d.span.end_line - d.span.start_line, d.span.end_col))
-        .map(|d| {
-            if d.container.is_empty() {
-                d.name.clone()
-            } else {
-                format!("{}.{}", d.container, d.name)
-            }
-        })
-}
-
-/// A tree-sitter node's position as a `Span` in `file`.
-pub(super) fn span_of(node: Node, file: &str) -> Span {
-    Span {
-        file: file.to_string(),
-        start_line: node.start_position().row as u32 + 1,
-        start_col: node.start_position().column as u32,
-        end_line: node.end_position().row as u32 + 1,
-        end_col: node.end_position().column as u32,
-    }
 }
 
 #[cfg(test)]

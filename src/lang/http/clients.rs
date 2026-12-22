@@ -7,7 +7,7 @@
 
 use tree_sitter::Tree;
 
-use crate::lang::collections::enclosing_chain;
+use crate::lang::nodes::enclosing_chain;
 use crate::lang::Definition;
 
 use super::args::{arg_list, args, method_option, text, url_text};

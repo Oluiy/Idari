@@ -23,7 +23,7 @@ use tree_sitter::{Node, Tree};
 
 use crate::graph::EdgeKind;
 
-use super::collections::{enclosing_chain, span_of};
+use super::nodes::{enclosing_chain, enclosing_index, span_of};
 use super::{Definition, Lang, RawRef};
 
 /// Entries recorded from a table. Two is enough to *record*: a two-entry
@@ -132,6 +132,67 @@ pub fn table_refs(
         stack.extend(children);
     }
     out
+}
+
+/// Array-literal node kinds: JS/TS, Python, Rust, Go (`[]T{...}`'s body),
+/// Java, C#.
+const ARRAY_LITERALS: &[&str] = &[
+    "array",
+    "list",
+    "array_expression",
+    "literal_value",
+    "array_initializer",
+    "collection_expression",
+];
+
+/// Records on each top-level constant initialised with an array literal of
+/// 3+ entries how many it holds, as an `entries:N` attribute. That's the
+/// evidence for table-driven code (`RULES: Rule[] = [{...}, ...]`): the
+/// rows are data, not types, so no edge could count them. Outermost literal
+/// only: a nested `[[a, b], ...]` counts rows, not cells.
+pub fn annotate_table_sizes(tree: &Tree, defs: &mut [Definition]) {
+    let mut counted = std::collections::HashSet::new();
+    let mut queue = std::collections::VecDeque::from([tree.root_node()]);
+    while let Some(node) = queue.pop_front() {
+        let mut cursor = node.walk();
+        let children: Vec<Node> = node.named_children(&mut cursor).collect();
+        if ARRAY_LITERALS.contains(&node.kind()) {
+            if let Some(i) = enclosing_index(node, defs) {
+                let entries = children.iter().filter(|c| is_row(**c)).count();
+                if defs[i].kind.is_value() && counted.insert(i) && entries >= 3 {
+                    defs[i].attrs.push(crate::graph::Attr {
+                        name: format!("entries:{entries}"),
+                        type_only: false,
+                    });
+                }
+            }
+        }
+        queue.extend(children);
+    }
+}
+
+/// A structured row (object, dict, struct/constructor literal), as opposed
+/// to a string or number: `["a", "b"]` is an enum-like list, not a table of
+/// behaviour, and shouldn't be reported as one.
+fn is_row(entry: Node) -> bool {
+    /// Syntax nodes that are one row of a table (an object literal, a dict, a struct literal).
+    const ROW_KINDS: &[&str] = &[
+        "object", // JS/TS
+        "dictionary",
+        "call", // Python
+        "struct_expression",
+        "call_expression",                     // Rust
+        "literal_value",                       // Go `{...}` inside `[]T{...}`
+        "object_creation_expression",          // Java / C#
+        "implicit_object_creation_expression", // C# `new() {...}`
+        "anonymous_object_creation_expression",
+    ];
+    // Go wraps each element in a `literal_element`.
+    let node = match entry.kind() {
+        "literal_element" => entry.named_child(0),
+        _ => Some(entry),
+    };
+    node.is_some_and(|n| ROW_KINDS.contains(&n.kind()))
 }
 
 #[cfg(test)]
