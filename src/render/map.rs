@@ -18,7 +18,6 @@ const KEEP_SEGMENTS: usize = 3;
 /// How many import cycles are listed.
 const CYCLE_LIMIT: usize = 10;
 
-/// The map as JSON.
 pub fn map_json(result: &MapResult) -> Result<String> {
     Ok(serde_json::to_string_pretty(result)?)
 }

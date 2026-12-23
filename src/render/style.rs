@@ -116,6 +116,20 @@ pub fn truncate<T>(items: &[T], limit: usize) -> (&[T], usize) {
     }
 }
 
+/// `text` as a link that opens `abs_path` when clicked, in terminals that
+/// support it. Others show plain `text`; piped output drops the link codes.
+pub fn file_link(abs_path: &std::path::Path, text: &str) -> String {
+    let mut url = String::from("file://");
+    for b in abs_path.to_string_lossy().bytes() {
+        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
+            url.push(b as char);
+        } else {
+            url.push_str(&format!("%{b:02X}"));
+        }
+    }
+    format!("\x1b]8;;{url}\x1b\\{text}\x1b]8;;\x1b\\")
+}
+
 #[cfg(test)]
 #[path = "style_tests.rs"]
 mod tests;

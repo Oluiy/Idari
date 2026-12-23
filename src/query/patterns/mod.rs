@@ -74,7 +74,6 @@ pub enum Category {
 }
 
 impl Category {
-    /// The heading shown for this category.
     pub fn as_str(&self) -> &'static str {
         match self {
             Category::Creational => "Creational",

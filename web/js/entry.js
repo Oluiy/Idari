@@ -32,9 +32,16 @@ function entryRow(e, onSelect) {
   for (const fx of e.effects) reach.append(chip(fx, "amber"));
   if (e.creates.length) reach.append(el("span", "faint", `creates ${e.creates.join(", ")}`));
   if (e.called_from.length) {
-    const from = chip(`http · called from frontend: ${e.called_from.join(", ")}`, "blue");
-    from.title = "Frontend code whose web request matches this endpoint's URL (not followed through code).";
-    reach.append(from);
+    // A short chip plus one reach-item per caller: a single chip holding the
+    // whole list can't wrap (chips are nowrap) and overflowed the card.
+    const tag = chip("http · from frontend", "blue");
+    tag.title = "Frontend code whose web request matches this endpoint's URL (not followed through code).";
+    reach.append(tag);
+    e.called_from.forEach((n) => {
+      const item = el("span", "reach-item");
+      item.append(symlink(methodOf(n), onSelect, n));
+      reach.append(item);
+    });
   }
   row.append(el("span"), reach);
   return row;

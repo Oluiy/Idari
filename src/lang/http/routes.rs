@@ -262,7 +262,7 @@ fn registered(tree: &Tree, src: &str, defs: &[Definition]) -> Vec<RouteDef> {
                         .collect();
                     parts[parts.len().saturating_sub(2)..].join(".")
                 }
-                _ => crate::lang::collections::enclosing_chain(call, defs).unwrap_or_default(),
+                _ => crate::lang::nodes::enclosing_chain(call, defs).unwrap_or_default(),
             };
             Some(RouteDef {
                 handler,

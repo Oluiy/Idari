@@ -122,7 +122,6 @@ pub(super) fn handle_struct(node: Node, state: &mut WalkState) {
     // dead-code list without claiming an edge.
 }
 
-/// Records an `enum`.
 pub(super) fn handle_enum(node: Node, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;

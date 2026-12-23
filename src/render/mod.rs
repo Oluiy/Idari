@@ -22,23 +22,48 @@ mod tour;
 
 use clap::ValueEnum;
 
-use style::{styled, ADDED, COUNT, MOVED, REMOVED};
+use std::path::Path;
 
-/// `idari index`'s one-line summary: added / updated / unchanged / removed.
-pub fn index_summary(
-    added: usize,
-    updated: usize,
-    unchanged: usize,
-    removed: usize,
-    total: i64,
-) -> String {
-    format!(
-        "indexed {} files: {} added, {} updated, {unchanged} unchanged, {} removed",
+use style::{file_link, styled, truncate, ADDED, COUNT, MOVED, REMOVED};
+
+use crate::scan::ScanOutcome;
+
+/// Most files listed per group, so a first index of a big repo stays readable.
+const INDEX_LIST_LIMIT: usize = 50;
+
+/// `idari index`'s summary line, then each added (+), updated (~) and
+/// removed (-) file. Added and updated ones are clickable; removed ones
+/// no longer exist. `full`: every file counts as updated, so that group
+/// isn't listed.
+pub fn index_summary(root: &Path, outcome: &ScanOutcome, total: i64, full: bool) -> String {
+    let mut out = format!(
+        "indexed {} files: {} added, {} updated, {} unchanged, {} removed",
         styled(COUNT, &total.to_string()),
-        styled(ADDED, &added.to_string()),
-        styled(MOVED, &updated.to_string()),
-        styled(REMOVED, &removed.to_string()),
-    )
+        styled(ADDED, &outcome.added.len().to_string()),
+        styled(MOVED, &outcome.updated.len().to_string()),
+        outcome.unchanged,
+        styled(REMOVED, &outcome.removed.len().to_string()),
+    );
+    let updated: &[String] = if full { &[] } else { &outcome.updated };
+    for (mark, style, files, clickable) in [
+        ("+", ADDED, &outcome.added[..], true),
+        ("~", MOVED, updated, true),
+        ("-", REMOVED, &outcome.removed[..], false),
+    ] {
+        let (shown, more) = truncate(files, INDEX_LIST_LIMIT);
+        for file in shown {
+            let name = if clickable {
+                file_link(&root.join(file), file)
+            } else {
+                file.clone()
+            };
+            out.push_str(&format!("\n  {} {name}", styled(style, mark)));
+        }
+        if more > 0 {
+            out.push_str(&format!("\n  {} … and {more} more", styled(style, mark)));
+        }
+    }
+    out
 }
 
 pub use changes::{changes_dev, changes_json};

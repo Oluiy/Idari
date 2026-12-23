@@ -116,6 +116,8 @@
 .route-end { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .route-end .path, .route-end .symlink { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .route-tags { display: flex; gap: 6px; margin-top: 2px; }
+/* "6 test calls": sized to its text, not stretched down the column. */
+.route-callers > .chip { align-self: flex-start; }
 .route-request { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .route-request .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .route-arrow { color: var(--blue); text-align: center; }

@@ -19,7 +19,7 @@ use tree_sitter::{Node, Tree};
 
 use crate::graph::EdgeKind;
 
-use super::collections::{enclosing_chain, span_of};
+use super::nodes::{enclosing_chain, span_of};
 use super::tables::reference_chain;
 use super::{Definition, Lang, RawRef};
 

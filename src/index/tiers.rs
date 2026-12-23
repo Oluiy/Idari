@@ -9,6 +9,7 @@
 use anyhow::Result;
 
 use crate::graph::{Confidence, GraphStore, Symbol, SymbolId, SymbolKind};
+use crate::lang::conventions::is_common_method_name;
 use crate::lang::{self, ProjectContext, RawImport, RawRef, Resolved};
 use crate::store::Store;
 
@@ -56,21 +57,6 @@ fn from_symbols(found: Vec<Symbol>, on_single: Confidence) -> Candidates {
 /// extractor, so it lands here too.
 const SELF_RECEIVERS: &[&str] = &["self", "Self", "this"];
 
-/// Method names so common across libraries that a match on the name alone,
-/// with the receiver's type unknown, is noise rather than evidence:
-/// `rows.Close()` is a database cursor, not the project's own `Store.Close`.
-#[rustfmt::skip]
-pub(super) const COMMON_METHOD_NAMES: &[&str] = &[
-    "Close", "close", "Get", "get", "Set", "set", "Read", "read", "Write", "write", "String",
-    "Error", "Len", "len", "Next", "next", "Scan", "Err", "Open", "open", "Start", "start",
-    "Stop", "stop", "Run", "run", "Do", "Add", "add", "Delete", "delete", "Update", "update",
-    "Send", "send", "Exec", "Query", "Wait", "Lock", "Unlock", "Reset", "reset", "Flush",
-    "Init", "init", "New", "new", "Load", "load", "Save", "save", "Parse", "parse", "Apply",
-    "apply", "Handle", "handle", "Call", "call", "Push", "push", "Pop", "pop", "Map", "map",
-    "Filter", "filter", "Find", "find", "Has", "has", "Contains", "contains", "Clone", "clone",
-    "Equals", "equals", "ToString", "toString", "to_string", "Keys", "Values", "Items",
-];
-
 /// Tier 1 — file scope: a flat bare-name lookup across this file's own
 /// definitions. Not true lexical scoping (a local shadowing an outer name
 /// isn't distinguished) — a documented simplification.
@@ -85,7 +71,7 @@ pub(super) fn tier_file_scope(fw: &FileWork, chain: &[String]) -> Candidates {
     };
     let multi = chain.len() > 1;
     let on_self = chain.len() == 2 && SELF_RECEIVERS.contains(&head.as_str());
-    if multi && !on_self && COMMON_METHOD_NAMES.contains(&last.as_str()) {
+    if multi && !on_self && is_common_method_name(last) {
         return NONE();
     }
     match fw.by_name.get(last) {

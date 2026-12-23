@@ -323,7 +323,6 @@ pub(super) fn handle_interface(node: Node, state: &mut WalkState) {
     });
 }
 
-/// Records a TypeScript enum.
 pub(super) fn handle_enum(node: Node, state: &mut WalkState) {
     let Some(name_node) = node.child_by_field_name("name") else {
         return;

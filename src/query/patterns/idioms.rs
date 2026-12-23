@@ -3,7 +3,7 @@
 //! - **Table-driven data**: constants initialised with `MIN_TABLE_ENTRIES`
 //!   (3)+ structured rows of one type (`RULES: RuleDefinition[] =
 //!   [{...}, ...]`). The row count comes from the `entries:N` attribute
-//!   (`lang::collections::annotate_table_sizes`); the row type from the
+//!   (`lang::tables::annotate_table_sizes`); the row type from the
 //!   constant's `Collects` edge. Grouped by row type, since one kind of row
 //!   is often split across tables by category.
 //! - **Scoped resources** (RAII): a cleanup hook the language itself calls.

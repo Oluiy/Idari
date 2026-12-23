@@ -9,9 +9,14 @@ export { el, symlink };
 export function linkList(names, onSelect, prefix = "") {
   const line = el("div", "pattern-members");
   if (prefix) line.append(prefix);
-  names.forEach((name, i) => {
+  // Members in different modules can share a bare name (four handlers all
+  // called `count`); listing it four times says nothing, so collapse it.
+  const seen = new Map();
+  for (const n of names) seen.set(n, (seen.get(n) || 0) + 1);
+  [...seen].forEach(([name, n], i) => {
     if (i > 0) line.append(", ");
     line.appendChild(symlink(name, onSelect));
+    if (n > 1) line.append(` ×${n}`);
   });
   return line;
 }

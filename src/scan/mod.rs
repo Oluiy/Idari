@@ -86,13 +86,13 @@ pub fn list_source_files(root: &Path) -> Vec<(String, PathBuf, Lang)> {
     out
 }
 
-/// What a scan found: file counts by change, and which files need re-indexing.
+/// What a scan found: files by change, and which files need re-indexing.
 #[derive(Debug, Default)]
 pub struct ScanOutcome {
-    pub added: usize,
-    pub updated: usize,
+    pub added: Vec<String>,
+    pub updated: Vec<String>,
     pub unchanged: usize,
-    pub removed: usize,
+    pub removed: Vec<String>,
     pub skipped: Vec<(String, String)>, // (path, reason)
     /// Paths that were added or updated this run — what the indexer
     /// (src/index.rs) needs to (re)extract. Unchanged files are
@@ -168,9 +168,9 @@ pub fn scan(root: &Path, store: &Store, full: bool) -> Result<ScanOutcome> {
                 // symbol whose only span was here would be orphaned with no
                 // way to find it again (ARCHITECTURE.md §5).
                 store.clear_file(&rel_path)?;
-                outcome.updated += 1;
+                outcome.updated.push(rel_path.clone());
             }
-            None => outcome.added += 1,
+            None => outcome.added.push(rel_path.clone()),
         }
         outcome.changed.push(rel_path.clone());
 
@@ -198,7 +198,7 @@ pub fn scan(root: &Path, store: &Store, full: bool) -> Result<ScanOutcome> {
             linking.extend(store.files_linking_into(&indexed_path)?);
             store.clear_file(&indexed_path)?; // graph rows first, same ordering reason as above
             store.delete_file(&indexed_path)?;
-            outcome.removed += 1;
+            outcome.removed.push(indexed_path);
         }
     }
 

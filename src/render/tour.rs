@@ -7,7 +7,6 @@ use crate::query::tour::{Entry, Tour};
 
 use super::style::{styled, ATTENTION, DIM, EFFECT, HEADING, HTTP, KIND, NAME, PATH, RECIPE};
 
-/// The tour as JSON.
 pub fn tour_json(tour: &Tour) -> Result<String> {
     Ok(serde_json::to_string_pretty(tour)?)
 }

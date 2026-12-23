@@ -71,3 +71,24 @@ pub fn cleanup_hook(
         _ => None,
     }
 }
+
+/// Method names so common across libraries that a match on the name alone,
+/// with the receiver's type unknown, is noise rather than evidence:
+/// `rows.Close()` is a database cursor, not the project's own `Store.Close`.
+#[rustfmt::skip]
+const COMMON_METHOD_NAMES: &[&str] = &[
+    "Close", "close", "Get", "get", "Set", "set", "Read", "read", "Write", "write", "String",
+    "Error", "Len", "len", "Next", "next", "Scan", "Err", "Open", "open", "Start", "start",
+    "Stop", "stop", "Run", "run", "Do", "Add", "add", "Delete", "delete", "Update", "update",
+    "Send", "send", "Exec", "Query", "Wait", "Lock", "Unlock", "Reset", "reset", "Flush",
+    "Init", "init", "New", "new", "Load", "load", "Save", "save", "Parse", "parse", "Apply",
+    "apply", "Handle", "handle", "Call", "call", "Push", "push", "Pop", "pop", "Map", "map",
+    "Filter", "filter", "Find", "find", "Has", "has", "Contains", "contains", "Clone", "clone",
+    "Equals", "equals", "ToString", "toString", "to_string", "Keys", "Values", "Items",
+];
+
+/// True for a name in the list above. Used by resolution and by
+/// `explain`'s untyped callers.
+pub fn is_common_method_name(name: &str) -> bool {
+    COMMON_METHOD_NAMES.contains(&name)
+}

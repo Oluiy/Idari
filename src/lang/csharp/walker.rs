@@ -84,12 +84,10 @@ pub(super) fn walk(tree: &Tree, src: &str, file: &str) -> WalkResult {
     }
 }
 
-/// A node's source text (empty if it isn't valid UTF-8).
 pub(super) fn text<'a>(node: Node, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }
 
-/// A node's position as a `Span` in `file`.
 pub(super) fn span_of(node: Node, file: &str) -> Span {
     let s = node.start_position();
     let e = node.end_position();
@@ -102,11 +100,10 @@ pub(super) fn span_of(node: Node, file: &str) -> Span {
     }
 }
 
-/// The chain of the innermost open scope (`Namespace.Class.Method`).
 pub(super) fn current_chain(state: &WalkState) -> String {
     state.stack.last().unwrap().chain.clone()
 }
-/// The definition of the innermost open scope, if inside one.
+
 pub(super) fn current_def_idx(state: &WalkState) -> Option<usize> {
     state.stack.last().unwrap().def_idx
 }
@@ -187,7 +184,6 @@ pub(super) fn dotted_chain(node: Node, src: &str) -> Option<Vec<String>> {
     }
 }
 
-/// Walks every child of a node.
 pub(super) fn walk_children(node: Node, state: &mut WalkState) {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {

@@ -34,7 +34,6 @@ const KEEP_SEGMENTS: usize = 3;
 /// Call sites listed per changed signature before summarising.
 const CALLER_LIMIT: usize = 5;
 
-/// The change report as JSON.
 pub fn changes_json(report: &ChangeReport) -> Result<String> {
     Ok(serde_json::to_string_pretty(report)?)
 }

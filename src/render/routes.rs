@@ -57,14 +57,14 @@ pub(super) fn link_line(link: &HttpLink, incoming: bool) -> String {
     )
 }
 
-/// The routes report as JSON.
 pub fn routes_json(report: &HttpReport) -> Result<String> {
     Ok(serde_json::to_string_pretty(report)?)
 }
 
 /// The routes report as text: each route with its callers, then calls that reach none.
-pub fn routes_dev(report: &HttpReport) -> String {
-    if report.routes.is_empty() && report.unmatched.is_empty() {
+pub fn routes_dev(report: &HttpReport, include_tests: bool) -> String {
+    if report.routes.is_empty() && report.unmatched.is_empty() && report.unmatched_tests.is_empty()
+    {
         return "No HTTP routes or HTTP calls found. (Index out of date? Run `idari index`.)\n"
             .to_string();
     }
@@ -80,16 +80,15 @@ pub fn routes_dev(report: &HttpReport) -> String {
             who(route),
             at(route)
         ));
-        let callers: Vec<_> = report
-            .links
-            .iter()
-            .filter(|l| {
-                l.route.symbol == route.symbol
-                    && l.route.line == route.line
-                    && l.route.file == route.file
-            })
-            .collect();
-        for link in &callers {
+        // Tests are summarised, not listed: they exercise the endpoint but
+        // they aren't the frontend, and one endpoint can have a dozen.
+        let (callers, tests) = report.callers_of(route);
+        let shown = if include_tests {
+            [callers.as_slice(), tests.as_slice()].concat()
+        } else {
+            callers.clone()
+        };
+        for link in &shown {
             out.push_str(&format!(
                 "      called by {} at {} {}\n",
                 who(&link.call),
@@ -97,18 +96,39 @@ pub fn routes_dev(report: &HttpReport) -> String {
                 tags(link.confidence)
             ));
         }
-        if callers.is_empty() {
+        if shown.is_empty() {
             out.push_str(&format!(
                 "      {}\n",
                 styled(DIM, "no caller found in this repo")
             ));
         }
+        if !include_tests && !tests.is_empty() {
+            out.push_str(&format!(
+                "      {}\n",
+                styled(
+                    DIM,
+                    &format!(
+                        "also covered by {} test call(s) — --include-tests to list them",
+                        tests.len()
+                    )
+                )
+            ));
+        }
     }
-    if !report.unmatched.is_empty() {
+    let unmatched: Vec<&HttpRow> = if include_tests {
+        report
+            .unmatched
+            .iter()
+            .chain(&report.unmatched_tests)
+            .collect()
+    } else {
+        report.unmatched.iter().collect()
+    };
+    if !unmatched.is_empty() {
         out.push_str(&format!(
             "\n{} ({})\n",
             styled(HEADING, "calls that reach no route here"),
-            styled(COUNT, &report.unmatched.len().to_string())
+            styled(COUNT, &unmatched.len().to_string())
         ));
         out.push_str(&format!(
             "  {}\n",
@@ -117,7 +137,7 @@ pub fn routes_dev(report: &HttpReport) -> String {
                 "another service, a route registered at runtime, or a broken link: check each"
             )
         ));
-        for call in &report.unmatched {
+        for call in &unmatched {
             out.push_str(&format!(
                 "  {} from {} at {}\n",
                 styled(NAME, &endpoint(call)),
@@ -125,6 +145,18 @@ pub fn routes_dev(report: &HttpReport) -> String {
                 at(call)
             ));
         }
+    }
+    if !include_tests && !report.unmatched_tests.is_empty() {
+        out.push_str(&format!(
+            "  {}\n",
+            styled(
+                DIM,
+                &format!(
+                    "{} more from test files — --include-tests to list them",
+                    report.unmatched_tests.len()
+                )
+            )
+        ));
     }
     out.push_str(&format!(
         "\n{} {}\n",

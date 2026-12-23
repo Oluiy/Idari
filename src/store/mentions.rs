@@ -23,7 +23,6 @@ pub enum MentionKind {
 }
 
 impl MentionKind {
-    /// The name stored in the database.
     fn as_str(self) -> &'static str {
         match self {
             MentionKind::Call => "call",

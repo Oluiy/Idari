@@ -95,7 +95,7 @@ fn analyze(lang: Lang, extractor: &dyn SyntaxExtractor, file: &str, src: &str) -
     };
 
     let mut defs = extractor.definitions(&tree, src, file);
-    lang::collections::annotate_table_sizes(lang, &tree, &mut defs);
+    lang::tables::annotate_table_sizes(&tree, &mut defs);
     lang::shapes::annotate_method_shapes(&tree, src, &mut defs);
     lang::bodies::annotate_bodies(&tree, src, &mut defs);
     let imports = extractor.imports(&tree, src, file);

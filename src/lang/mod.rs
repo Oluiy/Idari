@@ -2,8 +2,8 @@
 //!
 //! Split deliberately in two (ISP, ARCHITECTURE.md §7): `SyntaxExtractor` is
 //! pure and per-file; `ImportResolver` needs whole-project context. Adding a
-//! language means adding a file here and a registry line — nothing above
-//! this module may change (OCP, ARCHITECTURE.md §7).
+//! language means adding a file here and one line in the registry below.
+//! Nothing outside this folder should need to change.
 
 pub mod bodies;
 pub mod collections;
@@ -14,6 +14,7 @@ pub mod http;
 pub mod java;
 pub mod javascript;
 pub mod mentions;
+mod nodes;
 pub mod python;
 pub mod rust;
 pub mod shapes;
@@ -59,7 +60,6 @@ impl Lang {
         }
     }
 
-    /// The name stored in the database.
     pub fn as_str(&self) -> &'static str {
         match self {
             Lang::Python => "python",
@@ -72,7 +72,6 @@ impl Lang {
         }
     }
 
-    /// The reverse of `as_str`.
     #[allow(dead_code)] // reserved: a future `--lang` filter flag, or reading `Lang` back out of `files.lang` without a match arm at every call site
     pub fn from_str(s: &str) -> Option<Lang> {
         match s {

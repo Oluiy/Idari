@@ -48,7 +48,6 @@ fn location(s: &Symbol) -> String {
         .unwrap_or_else(|| "<no span>".to_string())
 }
 
-/// The explain result as JSON.
 pub fn explain_json(result: &ExplainResult) -> Result<String> {
     Ok(serde_json::to_string_pretty(result)?)
 }
@@ -272,7 +271,7 @@ pub fn explain_architect(result: &ExplainResult, blast_radii: &[Vec<Symbol>]) ->
         files.sort_unstable();
         files.dedup();
         out.push_str(&format!(
-            "  blast radius: {} symbols across {} file(s) within 3 hops\n",
+            "  a change here could reach {} symbols across {} file(s), up to 3 calls away\n",
             blast.len(),
             files.len()
         ));
