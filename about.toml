@@ -1,0 +1,21 @@
+# Licenses Idari's dependencies may use. All are permissive: they only ask
+# that their notice travels with the binary (THIRD_PARTY_LICENSES.md does
+# that). A dependency under anything else makes the CI `licenses` job fail.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT-0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+# Only what ends up in the shipped binary, not build or test tools.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

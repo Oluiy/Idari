@@ -25,3 +25,18 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Format check
         run: cargo fmt --check
+
+  # Every dependency's license is one we accept, and THIRD_PARTY_LICENSES.md
+  # (shipped with the binaries) matches Cargo.lock. If this fails after a
+  # dependency change, run the same command and commit the result.
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-about
+        run: cargo install --locked cargo-about --features cli
+      - name: Notices are up to date
+        run: |
+          cargo about generate --fail about.hbs -o THIRD_PARTY_LICENSES.md
+          git diff --exit-code THIRD_PARTY_LICENSES.md

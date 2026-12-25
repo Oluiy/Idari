@@ -54,3 +54,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ matrix.asset }}
+
+      # The binaries bundle other projects' code, whose licenses require
+      # their notices to travel with it. Attached once, not per platform.
+      - name: Upload license files
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            LICENSE-MIT
+            LICENSE-APACHE
+            THIRD_PARTY_LICENSES.md
