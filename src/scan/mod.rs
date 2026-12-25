@@ -1,6 +1,6 @@
 //! Walk a repo, hash files, and reconcile against the stored index.
 //!
-//! Edge cases handled here (see also ARCHITECTURE.md §5):
+//! Edge cases handled here:
 //! - `.gitignore` / `.git/info/exclude` / global gitignore are honored via
 //!   the `ignore` crate's default filters; hidden files/dirs (dotfiles,
 //!   including `.idari` and `.git` themselves) are skipped by default too.
@@ -27,7 +27,7 @@
 //!   true no-op against the database.
 //! - Files present in the index but no longer found on disk (deleted, or
 //!   renamed — file-level rename is indistinguishable from delete+add; real
-//!   move detection is symbol-level and lands in Phase 4) are removed.
+//!   move detection is symbol-level, in `idari changes`) are removed.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -95,7 +95,7 @@ pub struct ScanOutcome {
     pub removed: Vec<String>,
     pub skipped: Vec<(String, String)>, // (path, reason)
     /// Paths that were added or updated this run — what the indexer
-    /// (src/index.rs) needs to (re)extract. Unchanged files are
+    /// (`index/`) needs to (re)extract. Unchanged files are
     /// deliberately excluded (that's the incremental win).
     pub changed: Vec<String>,
     /// Unchanged files whose links into a changed/removed file were lost
@@ -166,7 +166,7 @@ pub fn scan(root: &Path, store: &Store, full: bool) -> Result<ScanOutcome> {
                 // Stale symbols/edges from the old content must go before
                 // the file row (and its hash) is overwritten — otherwise a
                 // symbol whose only span was here would be orphaned with no
-                // way to find it again (ARCHITECTURE.md §5).
+                // way to find it again.
                 store.clear_file(&rel_path)?;
                 outcome.updated.push(rel_path.clone());
             }

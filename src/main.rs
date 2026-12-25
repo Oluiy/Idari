@@ -1,7 +1,7 @@
 //! Entry point: parse the command line (`cli/`) and hand off to the
 //! matching command (`commands/`). No logic lives here.
 //!
-//! Layers, top to bottom (ARCHITECTURE.md §2):
+//! Layers, top to bottom:
 //! - `cli`, `commands` — arguments and one runner per subcommand
 //! - `render`, `web`   — output: terminal text/JSON, and the local web UI
 //! - `query`, `changes`— read-side analysis over the graph / git history

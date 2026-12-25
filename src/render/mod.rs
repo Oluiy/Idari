@@ -1,4 +1,4 @@
-//! Audience-tiered rendering (ARCHITECTURE.md §8). All prose here is
+//! Output for each audience (novice, dev, architect). All prose here is
 //! deterministic string formatting over facts already computed by
 //! `src/query/`; nothing here inspects source code or makes a judgment call
 //! the query layer didn't already make.

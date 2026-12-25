@@ -18,9 +18,9 @@ use super::walker::{
 /// one handler. A `partial class Foo` in this file and another `partial
 /// class Foo` in a sibling file both extract to a `Definition` with the
 /// same identity (same module path — directory-derived, so they need to be
-/// in the same directory — same container, name, kind); `src/index.rs`
+/// in the same directory — same container, name, kind); `index/`
 /// assigns them the same `SymbolId`, and `Store::upsert_symbol` merges
-/// their spans rather than one overwriting the other (ARCHITECTURE.md §5).
+/// their spans rather than one overwriting the other.
 /// No `partial`-specific code is needed here at all — identity-by-content
 /// does the merging for free.
 pub(super) fn handle_type_declaration(node: Node, state: &mut WalkState) {

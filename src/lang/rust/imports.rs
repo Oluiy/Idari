@@ -2,7 +2,7 @@
 //! brace form (`use a::{b, c::{d, e}}`), aliases (`as`), and globs (`*`).
 //!
 //! A `use` tree is recursive, so this flattens it into one `RawImport` per
-//! bound name — which is exactly the shape `src/index.rs` already expects
+//! bound name — which is exactly the shape `index/` already expects
 //! from Python's `from x import a, b` and JS's `import { a, b }`.
 
 use tree_sitter::Node;

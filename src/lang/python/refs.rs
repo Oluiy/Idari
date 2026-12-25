@@ -1,6 +1,6 @@
 //! Reference-producing handler: calls (including instantiations, treated
 //! as an ordinary `Calls` edge — see docs/language-notes/python.md), plus
-//! the syntactic effects heuristic (ARCHITECTURE.md §4.1) applied to call
+//! the syntactic effects heuristic applied to call
 //! targets.
 
 use tree_sitter::Node;

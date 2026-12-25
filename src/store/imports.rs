@@ -1,5 +1,5 @@
 //! The `imports_raw` table: one row per locally-bound import name, which
-//! is what cross-file resolution and the re-export chase in `src/index.rs`
+//! is what cross-file resolution and the re-export chase in `index/`
 //! walk.
 
 use anyhow::{Context, Result};

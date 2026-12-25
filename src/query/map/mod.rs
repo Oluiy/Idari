@@ -6,7 +6,7 @@
 //! `&dyn GraphStore`: `fan_in_counts`/`module_edges` are aggregate SQL
 //! queries with no equivalent on the trait, and `map` is a leaf feature
 //! with one consumer, not a seam anything else needs to swap through
-//! (same pragmatic call `src/index.rs` already makes for its own
+//! (same pragmatic call `index/` already makes for its own
 //! orchestration).
 //!
 mod cycles;
