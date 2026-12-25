@@ -1,5 +1,5 @@
 //! Reference-producing handlers: calls and JSX component usage, plus the
-//! syntactic effects heuristic (ARCHITECTURE.md §4.1) applied to call
+//! syntactic effects heuristic applied to call
 //! targets.
 
 use tree_sitter::Node;

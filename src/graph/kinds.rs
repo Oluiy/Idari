@@ -146,7 +146,7 @@ impl EdgeKind {
     }
 }
 
-/// ARCHITECTURE.md §4.3 — the honesty mechanism. `Guess` must never be
+/// How sure Idari is of a link. `Guess` must never be
 /// silently upgraded to look like `Exact` anywhere in render/.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Confidence {

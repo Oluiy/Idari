@@ -96,4 +96,4 @@ npm install -g idari @oluiy/agbar
 
 ## Learn more
 
-[GUIDE.md](docs/GUIDE.md) - every command in depth · [ARCHITECTURE.md](ARCHITECTURE.md) - how it works · [CHANGELOG.md](CHANGELOG.md) · [NON-GOALS.md](docs/NON-GOALS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [LICENSE](LICENSE)
+[GUIDE.md](docs/GUIDE.md) - every command in depth · [ARCHITECTURE.md](ARCHITECTURE.md) - how it works · [CHANGELOG.md](CHANGELOG.md) · [NON-GOALS.md](docs/NON-GOALS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · License: [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), your choice

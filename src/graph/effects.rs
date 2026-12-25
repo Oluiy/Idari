@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-/// Syntactic side-effect flags (ARCHITECTURE.md §4.1). Detected by a
+/// Syntactic side-effect flags. Detected by a
 /// per-language, best-effort call-name heuristic — not proof, but useful
 /// signal for `explain`. Stored as a sorted comma-joined string; small and
 /// stable enough that a real bitflag type isn't worth it yet.

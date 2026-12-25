@@ -1,69 +1,29 @@
-//! JavaScript/TypeScript `SyntaxExtractor` + `ImportResolver`
-//! (ARCHITECTURE.md §3). One extractor serves both languages — the common
-//! subset of node kinds (imports, functions, classes, calls) is identical
-//! between the `tree-sitter-javascript` and `tree-sitter-typescript`
-//! grammars, since the latter is built on the former; only `parse()`
-//! itself picks a grammar variant, by file extension.
+//! JavaScript and TypeScript extraction and import resolution. One extractor
+//! serves both: the TypeScript grammar is built on the JavaScript one, so only
+//! `parse()` picks a grammar, by file extension.
 //!
-//! Split by concern rather than kept as one file: `walker` holds the
-//! shared traversal state and the single dispatch point (`walk_node`);
-//! `definitions`, `imports`, and `refs` each own one kind of thing they
-//! produce (`Definition`/`RawImport`/`RawRef`) and don't know how they're
-//! reached; `resolver` is the project-aware `ImportResolver`, kept apart
-//! from extraction because it needs `tsconfig.json` state extraction never
-//! touches (ARCHITECTURE.md §3's ISP rationale, applied within one
-//! language, not just across the extractor/resolver boundary).
+//! Layout: `walker` walks the tree and dispatches; `definitions`, `imports` and
+//! `refs` each produce one kind of output; `resolver` resolves imports, kept
+//! apart because it needs `tsconfig.json`.
 //!
-//! Edge cases from docs/language-notes/javascript-typescript.md and how
-//! each is handled:
-//! - Module system mixing (ESM/CJS/dynamic `import()`): all three feed the
-//!   same `RawImport` model. `require('x')` and `import('literal')` are
-//!   detected as the initializer of a `const`/`let` declarator (optionally
-//!   through `await`) and treated as a whole-module binding, same as
-//!   `import * as ns from 'x'`. A *computed* `require(expr)`/`import(expr)`
-//!   has no string literal to read, so it's simply never recognized as an
-//!   import — it falls through as an ordinary (usually unresolvable) call,
-//!   which is how "never silently guess" is satisfied here too.
-//! - `tsconfig.json` `paths`/`baseUrl`: read once in `JsResolver::
-//!   load_project`, applied to bare specifiers before falling back to
-//!   "external". JSONC comments/trailing commas are stripped first since
-//!   real-world `tsconfig.json` is rarely strict JSON.
-//! - Barrel files / re-exports (`export { x } from './y'`, `export * from
-//!   './y'`): modeled as `RawImport`s exactly like Python's `from x import
-//!   y` / `import *`, so the *existing* re-export chase in `src/index.rs`
-//!   (`resolve_name_in_module`) handles them with no new code.
-//! - `export { x }` / `export default <named decl>` (no `from`): these
-//!   don't bind a new local name, they expose an *existing* one under a
-//!   possibly different external name. Modeled as a "self" `RawImport`
-//!   (`module: SELF`) resolved by `JsResolver` to the importing file's own
-//!   module — the re-export chase then finds the real local definition via
-//!   one hop, the same mechanism as a cross-file re-export.
-//! - Default vs. named exports: a default export is always stored under
-//!   the symbol name `"default"`, not its original declared name (if any)
-//!   — the only name any other file can ever import it by is `default`
-//!   (`import Anything from './x'` binds freely), so that's the correct
-//!   cross-file key. A same-file reference to its original name still
-//!   resolves normally, since the `Definition` keeps that name for
-//!   file-scope lookups.
-//! - Monorepo workspaces (`package.json` `"workspaces"`): **not resolved**
-//!   in v1 — a bare specifier that isn't a `tsconfig` alias is always
-//!   treated as external. Documented gap, not a silent guess: it degrades
-//!   to "no edge" rather than a wrong one.
-//! - `.d.ts`: parsed like any other `.ts` file; ambient `declare`/`declare
-//!   module` blocks are not specially unwrapped (documented gap).
-//! - JSX component usage (`<Foo />`): extracted as a `Calls` reference,
-//!   but only when the tag name starts uppercase — lowercase tags are DOM
-//!   elements (`<div>`), not project symbols, and would just be noise.
-//! - Decorators (Angular/NestJS): captured as `Attr`s, same treatment as
-//!   Python decorators / Java annotations.
-//!
-//! Known Phase 3 simplifications:
-//! - Per-specifier `import { type Foo, bar } from 'x'` type-only marking
-//!   isn't done; only whole-statement `import type { ... }` is detected
-//!   (a text-prefix check, not a grammar field — TS's grammar exposes this
-//!   awkwardly enough that the cheap heuristic is the pragmatic choice).
-//! - TS `enum` members and `interface`/`type` internals aren't extracted as
-//!   individual symbols, only the declaration itself.
+//! How the edge cases in docs/language-notes/javascript-typescript.md are handled:
+//! - ESM, `require('x')` and `import('x')` all become a `RawImport`. A computed
+//!   `require(expr)` has no literal to read, so it stays an ordinary call.
+//! - `tsconfig.json` `paths`/`baseUrl` are applied before calling a name
+//!   external. Comments and trailing commas are stripped first.
+//! - Re-exports (`export { x } from './y'`, `export *`) are `RawImport`s, so
+//!   the re-export chase in `index/` handles them like Python's.
+//! - `export { x }` with no `from` is a "self" import (`module: SELF`) that
+//!   points back at this file.
+//! - A default export is stored under the name `default`, the only name other
+//!   files can import it by. Same-file uses of its own name still resolve.
+//! - Not handled: monorepo workspaces (a bare name that isn't a tsconfig alias
+//!   is external), `declare module` blocks in `.d.ts`, per-name `type` imports
+//!   (only whole `import type` statements), and the members of TS enums and
+//!   interfaces (only the declaration is a symbol).
+//! - `<Foo />` counts as a call when the tag starts uppercase; lowercase tags
+//!   are HTML elements.
+//! - Decorators are kept as `Attr`s.
 
 mod definitions;
 mod exports;

@@ -160,7 +160,7 @@ pub fn explain_dev(result: &ExplainResult) -> String {
     out
 }
 
-/// Confidence is never hidden (ARCHITECTURE.md §4.3): `exact` renders
+/// Confidence is never hidden: `exact` renders
 /// silently; `likely`/`guess` are always tagged, and colored as a second,
 /// redundant signal — the text must still carry the meaning when color is
 /// stripped (piped output, `NO_COLOR`).

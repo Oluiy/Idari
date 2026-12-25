@@ -1,56 +1,29 @@
-//! Python `SyntaxExtractor` + `ImportResolver` (ARCHITECTURE.md §3).
+//! Python extraction and import resolution.
 //!
-//! Split by concern rather than kept as one file (matching `javascript/`'s
-//! layout): `walker` holds the shared traversal state and the single
-//! dispatch point (`walk_node`); `definitions`, `imports`, and `refs` each
-//! own one kind of thing they produce and don't know how they're reached;
-//! `resolver` is the project-aware `ImportResolver`.
+//! Layout: `walker` walks the tree and dispatches; `definitions`, `imports` and
+//! `refs` each produce one kind of output; `resolver` resolves imports.
 //!
-//! Edge cases from docs/language-notes/python.md and how each is handled:
-//!
-//! - Relative imports / `__init__.py` packages: `PythonResolver` inspects
-//!   whether the importing file is itself an `__init__.py` (via `ctx`) to
-//!   compute "current package" before applying `relative_level` dots.
-//! - Namespace packages (no `__init__.py`): `module_path_for` derives the
-//!   dotted path purely from directory structure, never checking for
-//!   `__init__.py`'s existence.
-//! - `__init__.py` re-export chains: not resolved here — `resolve_module`
-//!   only resolves the *module*; chasing a specific re-exported *name*
-//!   through a chain of imports is generic across languages and lives in
-//!   `src/index.rs` (`resolve_name_in_module`), using the per-binding
-//!   `imports_raw` rows this file populates.
-//! - `__all__`: parsed from a top-level `__all__ = [...]` assignment and
-//!   attached as `Attr`s (prefixed `__all__::`) on the synthetic per-file
-//!   Module definition — reuses `Definition.attrs` rather than a new type.
-//! - Conditional / function-local imports: the walker recurses into every
-//!   block regardless of nesting, so `import` inside `if`/`try`/a function
-//!   body is captured the same as a module-level one.
-//! - `if TYPE_CHECKING:` blocks: detected by scanning the `if` condition's
-//!   text for `TYPE_CHECKING`; imports found while inside such a block are
-//!   flagged `type_only`.
-//! - Decorators: captured as `Attr`s (dotted name only, arguments dropped)
-//!   on the decorated definition, and also walked as ordinary expressions
-//!   so a decorator call like `@app.route(...)` still yields a `Calls` ref.
-//! - `getattr`/`eval`/dynamic dispatch: a call whose function expression
-//!   isn't a plain identifier/attribute chain has no `dotted_chain`, so its
-//!   `RawRef` is marked `resolvable: false` and the indexer never turns it
-//!   into a fabricated edge — this is *how* "never silently guess" is
-//!   satisfied for this case, not a special-cased name list.
-//! - `sys.path` mutation: not solved (ARCHITECTURE.md: documented limit,
-//!   not special-cased).
-//! - Star imports without `__all__`: handled in `src/index.rs`'s module
-//!   public-surface computation (falls back to non-underscore top-level
-//!   names), not here.
-//!
-//! Known Phase 2 simplifications (revisit if real use shows they matter):
-//! - Reference resolution treats "file scope" as *all* definitions in the
-//!   file by bare name, not true lexical scoping — a local variable
-//!   shadowing an outer function name isn't distinguished. Multi-segment
-//!   chains (`self.foo()`, `obj.method()`) are resolved by their *last*
-//!   segment only, capped at `Likely` confidence, since resolving the
-//!   receiver's type is real type inference and out of scope (docs/NON-GOALS.md).
-//! - `arity`/`param_hash` are always `None` for Python — Python has no
-//!   overload-based identity (docs/language-notes/python.md).
+//! How the edge cases in docs/language-notes/python.md are handled:
+//! - Relative imports work out the current package, including when the
+//!   importing file is itself an `__init__.py`.
+//! - Namespace packages (no `__init__.py`): the module path comes from folders
+//!   alone.
+//! - Re-export chains through `__init__.py` are chased in `index/`, not here.
+//! - `__all__` is stored as `__all__::name` attributes on the file's `Module`
+//!   symbol.
+//! - Imports inside `if`, `try` or a function are found like top-level ones.
+//!   Inside `if TYPE_CHECKING:` they're marked `type_only`.
+//! - Decorators are kept as `Attr`s and also read as calls, so `@app.route(...)`
+//!   is a call.
+//! - `getattr`, `eval` and other dynamic calls are marked unresolvable and never
+//!   become an edge.
+//! - Not handled: `sys.path` changes, and true lexical scope (file scope means
+//!   every name in the file).
+//! - `self.foo()` and `obj.method()` resolve by the last name only, at most
+//!   `Likely`.
+//! - Star imports without `__all__` take the names not starting with `_`, in
+//!   `index/`.
+//! - `arity`/`param_hash` are always `None`: Python has no overloads.
 
 mod definitions;
 mod imports;

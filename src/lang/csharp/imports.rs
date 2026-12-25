@@ -4,7 +4,7 @@
 //! Python's `from x import y` or Java's `import a.b.C` do — everything in
 //! that namespace becomes usable unqualified. The closest existing shape
 //! in the `RawImport` model is a wildcard import, so that's what this
-//! produces; `src/index.rs`'s generic wildcard-chase tier resolves calls
+//! produces; `index/`'s generic wildcard-chase tier resolves calls
 //! against it the same way `from x import *` already does for Python.
 //!
 //! Not handled (documented gaps, each a safe no-op rather than a guess):

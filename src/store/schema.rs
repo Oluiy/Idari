@@ -63,7 +63,7 @@ impl Store {
                 via_line    INTEGER
             );
 
-            -- One row per locally-bound import name (ARCHITECTURE.md §6),
+            -- One row per locally-bound import name,
             -- not one per statement: `from x import a, b as c` is two rows.
             CREATE TABLE IF NOT EXISTS imports_raw (
                 file_id    INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,

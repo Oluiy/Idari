@@ -1,4 +1,4 @@
-//! Core graph model — ARCHITECTURE.md §4. Language-agnostic: nothing here
+//! The core graph model. Language-agnostic: nothing here
 //! may depend on tree-sitter, SQLite, or any specific language.
 
 mod attrs;
@@ -56,7 +56,7 @@ pub struct Symbol {
     /// Dotted module path of the file this symbol's primary span lives in.
     /// Lets the store answer "what does module X export" without parsing
     /// `qualified` back apart — needed for import-target resolution
-    /// (ARCHITECTURE.md §6) and Python's `__init__.py` re-export chase.
+    /// and Python's `__init__.py` re-export chase.
     pub module_path: String,
     pub kind: SymbolKind,
     /// How many parameters it takes. `None` in languages where two
@@ -65,7 +65,7 @@ pub struct Symbol {
     pub param_hash: Option<String>,
     pub container: Option<SymbolId>,
     /// More than one span only for a partial class (C#) merged across
-    /// files — ARCHITECTURE.md §4.1.
+    /// files.
     pub spans: Vec<Span>,
     pub visibility: Visibility,
     pub signature: Option<String>,
@@ -93,7 +93,7 @@ pub trait GraphStore {
     fn upsert_edge(&self, edge: &Edge) -> anyhow::Result<()>;
     /// Removes every symbol whose *only* spans are in `file` (cascades to
     /// that symbol's own edges/spans). A symbol with spans in other files
-    /// too (partial class, Phase 3+) keeps its remaining spans.
+    /// too (a C# partial class) keeps its remaining spans.
     fn clear_file(&self, file: &str) -> anyhow::Result<()>;
 
     /// Every symbol with this exact bare name.
@@ -104,7 +104,7 @@ pub trait GraphStore {
     /// What this symbol uses: each outgoing edge with the symbol it points to.
     fn callees(&self, id: &SymbolId) -> anyhow::Result<Vec<(Edge, Symbol)>>;
     /// The symbols named `name` whose module is exactly `module_path` (not
-    /// a prefix): an import target's member (ARCHITECTURE.md §6), and the
+    /// a prefix): an import target's member, and the
     /// base case of the re-export chase. One indexed lookup, the hot path
     /// of import resolution (never "load the module, then filter").
     fn symbols_named_in_module(&self, module_path: &str, name: &str)

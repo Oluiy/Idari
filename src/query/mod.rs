@@ -55,7 +55,7 @@ pub struct ExplainResult {
 }
 
 /// Bare-name lookup. Ambiguous names return every candidate rather than
-/// guessing which one the user meant (ARCHITECTURE.md §4.1) — the caller
+/// guessing which one the user meant. The caller
 /// (render/) is responsible for presenting all of them clearly, never
 /// silently picking the first.
 pub fn explain(store: &Store, name: &str) -> Result<ExplainResult> {

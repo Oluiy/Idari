@@ -1,41 +1,21 @@
-//! Go `SyntaxExtractor` + `ImportResolver` (ARCHITECTURE.md §3), split by
-//! concern the same way as the other language modules.
+//! Go extraction and import resolution, split by concern like the other
+//! languages.
 //!
-//! Edge cases from docs/language-notes/go.md and how each is handled:
-//! - **Package = directory**: Go's unit of importable code is the
-//!   directory, not the file — every `.go` file in a directory shares one
-//!   package. So `module_path_for` is the directory path, and all files in
-//!   a package land in the same module automatically, which is what makes
-//!   cross-file references *within* a package resolve without any import
-//!   at all (Go requires none). No special case needed: they're the same
-//!   module, so file-scope's sibling lookup already covers it.
-//! - **Methods via receivers**: `func (s *Server) Handle()` attaches
-//!   `Handle` to `Server` through a receiver rather than nesting, so the
-//!   receiver's type name is dug out and used as the container
-//!   (`definitions.rs`) — otherwise every Go method would look like a
-//!   free function.
-//! - **Import path vs. bound name**: the local name defaults to the path's
-//!   last segment, which is convention, not a rule — a package may declare
-//!   a name that differs from its directory. An aliased import is exact;
-//!   the default case is a documented approximation.
-//! - `import _ "x"` (side-effect only) binds nothing and is skipped;
-//!   `import . "x"` dumps names into file scope and is modeled as a
-//!   wildcard, reusing the same path as Python's `from x import *`.
-//! - **`go.mod` module prefix**: import paths are absolute
-//!   (`github.com/org/repo/internal/store`); the prefix is read once in
-//!   `GoResolver::load_project` and stripped. No go.mod → everything reads
-//!   as external, a visible degradation rather than a wrong answer.
-//! - **Exported vs. unexported** is a real language rule in Go (leading
-//!   uppercase), not a convention, so `Visibility` is exact here — unlike
-//!   Python's underscore heuristic.
-//! - Deliberately not modeled: interface *satisfaction*. Go interfaces are
-//!   structural — a type implements one by having the methods, with
-//!   nothing written down to read. Detecting that needs real type
-//!   analysis, which docs/NON-GOALS.md rules out, so no `Implements` edges are
-//!   emitted for Go rather than guessed at.
-//! - Generics (type parameters) are parsed but not modeled as distinct
-//!   symbols; a generic function is one symbol, as in every other language
-//!   here.
+//! How the edge cases in docs/language-notes/go.md are handled:
+//! - A package is a folder, so all its files share one module and can call each
+//!   other without imports.
+//! - Methods (`func (s *Server) Handle()`) get the receiver's type as their
+//!   container (`definitions.rs`).
+//! - An import's local name is the path's last part unless aliased. A package
+//!   may declare a different name, so the default is an approximation.
+//! - `import _ "x"` binds nothing and is skipped; `import . "x"` is a wildcard.
+//! - The `go.mod` module prefix is stripped from import paths. Without a
+//!   `go.mod`, every import is external.
+//! - Visibility is exact: Go's rule is a leading uppercase letter.
+//! - No `Implements` edges: a Go type satisfies an interface by having its
+//!   methods, with nothing written down. `query::patterns` matches method sets
+//!   instead.
+//! - A generic function is one symbol.
 
 mod definitions;
 mod imports;

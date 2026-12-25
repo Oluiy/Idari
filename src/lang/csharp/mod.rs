@@ -1,59 +1,29 @@
-//! C# `SyntaxExtractor` + `ImportResolver` (ARCHITECTURE.md §3), split by
-//! concern the same way as `python/`, `javascript/`, and `java/`.
+//! C# extraction and import resolution, split by concern like the other
+//! languages.
 //!
-//! Edge cases from docs/language-notes/csharp.md and how each is handled:
-//! - **Module = the declared namespace** (`declared_namespace`), not the
-//!   folder: `using A.B;` names a namespace, and folders only match
-//!   namespaces by luck (from the right directory, with no `RootNamespace`
-//!   override). Folder-based names once made every `using` fail when run
-//!   from a repo root. `module_path_for` (the folder) is only the fallback
-//!   for a file declaring no namespace. `using` doesn't re-export, so
-//!   names aren't chased through a namespace's imports
-//!   (`CSharpResolver::imports_reexport`).
-//! - **Two path-heuristic footguns in the fallback**, found dogfooding
-//!   against a real .NET monorepo, both handled in `module_path_for`:
-//!   1. A bare `src`/`test`/`tests` directory (case-insensitive) is a
-//!      build-layout wrapper, not a namespace segment — dropped outright,
-//!      the same idea as Java's Maven-prefix stripping, just less rigidly
-//!      positioned since .NET has no one fixed convention for where it
-//!      appears.
-//!   2. .NET commonly names a project directory `<Parent>.<Layer>` (e.g.
-//!      `IdentityService/IdentityService.Application/`) — naively joining
-//!      directory names with dots doubles the repeated part into
-//!      `IdentityService.IdentityService.Application`. Fixed by splitting
-//!      each directory on `.` too and dropping a leading sub-segment that
-//!      repeats the immediately preceding one, not by string-matching
-//!      "look for a duplicate anywhere" (which risks collapsing a
-//!      genuinely-repeated but unrelated directory name).
-//! - **Partial classes**: *not* special-cased at all — a `partial class
-//!   Foo` in this file and another in any file declaring the same
-//!   namespace extract to `Definition`s with identical
-//!   identity, get the same `SymbolId` in `src/index.rs`, and
-//!   `Store::upsert_symbol` merges their spans (fixed alongside this
-//!   language: it used to delete *all* of a symbol's spans on every write,
-//!   which would have made one partial piece overwrite the other every
-//!   time either file was re-indexed). See `definitions.rs`'s doc comment.
-//! - Extension methods: extracted as ordinary static methods (`this` first
-//!   parameter isn't given special treatment) — a call site using extension
-//!   syntax (`x.Method()`) still resolves the normal way, since Idari
-//!   never inspects parameter types to begin with.
-//! - `global using`: extracted identically to a non-global `using` — its
-//!   project-wide-without-repeating effect isn't modeled (`imports.rs`).
-//! - Top-level statements (a `Program.cs` with no `Main` method): its
-//!   `global_statement`s aren't specially collected into a synthetic
-//!   `Main` — they just aren't visited as a distinct definition (the
-//!   per-file synthetic `Module` symbol still captures top-level effects,
-//!   same as every other language).
-//! - Properties and fields are `Property`/`Field` (a `const` field stays
-//!   `Const`), with their type kept in the signature.
-//! - Calls through injected fields (`_svc.Run()`) are read by the field's
-//!   declared type (`receivers.rs`).
-//! - `.csproj` project references: read by `projects.rs`. A file only sees
-//!   its own project and the ones it references (transitively), so two
-//!   services that each define `IEntity` are never matched to each other.
-//! - Base list ambiguity (base class vs. interfaces): C#'s grammar doesn't
-//!   distinguish them positionally beyond convention — every `base_list`
-//!   entry is emitted as `Extends` (`definitions.rs`), not guessed at.
+//! How the edge cases in docs/language-notes/csharp.md are handled:
+//! - A file's module is its declared namespace, because `using A.B;` names a
+//!   namespace. The folder (`module_path_for`) is only the fallback for a file
+//!   with no namespace. `using` doesn't re-export, so names aren't chased
+//!   through it.
+//! - The folder fallback drops `src`/`test`/`tests` folders, and removes the
+//!   repeat in .NET's `<Parent>/<Parent>.<Layer>/` layout so it doesn't come out
+//!   as `Parent.Parent.Layer`.
+//! - Partial classes need no special code: every piece gets the same
+//!   `SymbolId`, and `Store::upsert_symbol` merges their spans.
+//! - Extension methods are ordinary static methods; `x.Method()` resolves
+//!   normally.
+//! - `global using` is treated like `using`; its project-wide effect isn't
+//!   modelled.
+//! - Top-level statements (no `Main`) are covered by the file's `Module` symbol.
+//! - Properties and fields are `Property`/`Field` (`const` stays `Const`), with
+//!   their type in the signature.
+//! - Calls through injected fields (`_svc.Run()`) use the field's declared type
+//!   (`receivers.rs`).
+//! - `.csproj` references (`projects.rs`): a file only sees its own project and
+//!   the ones it references, so two services' `IEntity` are never matched.
+//! - Every entry in a base list is `Extends`; the grammar can't tell a base
+//!   class from an interface.
 
 mod definitions;
 mod imports;

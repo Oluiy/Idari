@@ -1,5 +1,5 @@
 //! Orchestrates extraction + resolution + persistence for changed files
-//! (ARCHITECTURE.md §6 pipeline). Generic over language via `lang::`'s
+//! Generic over language via `lang::`'s
 //! registry — nothing here branches on `Lang` directly.
 //!
 //! Layout:

@@ -1,45 +1,20 @@
-//! Java `SyntaxExtractor` + `ImportResolver` (ARCHITECTURE.md §3), split by
-//! concern the same way as `python/` and `javascript/`.
+//! Java extraction and import resolution, split by concern like the other
+//! languages.
 //!
-//! Edge cases from docs/language-notes/java.md and how each is handled:
-//! - Package ↔ directory mapping: **not** read from the file's own
-//!   `package` declaration (the extraction traits take a path, not file
-//!   content — ARCHITECTURE.md's `SyntaxExtractor` signature is
-//!   deliberately per-file-pure with no project I/O). `module_path_for`
-//!   instead derives the package from the directory path, stripping a
-//!   conventional Maven/Gradle `src/main/java`/`src/test/java` prefix if
-//!   present. Right for the standard layout the large majority of real
-//!   Java projects use; a non-standard layout (or a `package` statement
-//!   that doesn't match its directory — legal but unusual) will produce a
-//!   wrong module path. Documented gap, not a silent one.
-//! - Nested/inner classes: any `class_declaration` (etc.) inside another
-//!   type's body becomes a definition whose `container` chain includes the
-//!   outer type — handled automatically by the same container-chain
-//!   mechanism as Python's nested classes, no special code.
-//! - Anonymous classes (`new Foo() { ... }`): the anonymous body isn't
-//!   walked as a class definition — `object_creation_expression`'s
-//!   trailing `class_body` is simply not descended into as a type.
-//!   Documented gap: methods overridden anonymously aren't extracted.
-//! - Overloads (same name, different signature): `arity`/`param_hash`
-//!   stay `None` for now (matching Python's v1 scope) — two overloads of
-//!   the same method currently collide into one flat `by_name` bucket at
-//!   file-scope resolution, which is a known imprecision, not a crash (it
-//!   degrades to `Guess` among the overloads, never a wrong `Exact`).
-//! - Static imports: extracted but not resolved to their specific member
-//!   (see `imports.rs`) — produces no edge, not a wrong one.
-//! - Records: modeled as `Class` (no distinct `SymbolKind` for records in
-//!   v1 — same simplification TS's `enum`/`interface` internals get).
-//! - Annotations: captured as `Attr`s, same treatment as Python decorators.
-//! - Multiple top-level types per file: handled automatically — every
-//!   top-level `class_declaration`/etc. gets `container == ""` and its own
-//!   `name`, so distinct top-level types in one file never collide.
-//! - Same-package visibility without an import: Java doesn't require
-//!   importing a class from the same package, but Idari doesn't special-
-//!   case this — such a call resolves via the generic project-wide
-//!   bare-name tier (`Likely`/`Guess`) in `src/index.rs`, never `Exact`,
-//!   even though the language guarantees it unambiguously. Confidence is
-//!   undersold here, never oversold — consistent with the rest of the
-//!   codebase's honesty rule.
+//! How the edge cases in docs/language-notes/java.md are handled:
+//! - The package comes from the folder, minus a `src/main/java` or
+//!   `src/test/java` prefix, not from the `package` line. A file whose
+//!   `package` line doesn't match its folder gets a wrong module.
+//! - Nested classes get the outer class as their container.
+//! - Anonymous classes (`new Foo() { ... }`) aren't read, so their methods are
+//!   missing.
+//! - Overloads aren't told apart yet (`arity`/`param_hash` are `None`). A call
+//!   to one comes out as a `Guess` among them, never a wrong `Exact`.
+//! - Static imports are read but not linked to their member.
+//! - Records are `Class`. Annotations are kept as `Attr`s.
+//! - Several top-level types in one file each get their own symbol.
+//! - A same-package call needs no import in Java, but here it resolves by the
+//!   project-wide name search, so it's `Likely` or `Guess`, never `Exact`.
 
 mod definitions;
 mod imports;

@@ -1,6 +1,6 @@
-//! Language identification and the two traits from ARCHITECTURE.md §3.
+//! Language identification and the two traits every language implements.
 //!
-//! Split deliberately in two (ISP, ARCHITECTURE.md §7): `SyntaxExtractor` is
+//! Split in two: `SyntaxExtractor` is
 //! pure and per-file; `ImportResolver` needs whole-project context. Adding a
 //! language means adding a file here and one line in the registry below.
 //! Nothing outside this folder should need to change.
@@ -151,8 +151,7 @@ pub struct RawRef {
     pub container: String, // enclosing definition's chain; "" = module level
     pub span: Span,
     /// `false` for dynamic dispatch (`getattr`, `eval`, computed calls) —
-    /// such refs are never looked up, always emitted as `Guess`
-    /// (ARCHITECTURE.md §4.3).
+    /// such refs are never looked up, always emitted as `Guess`.
     pub resolvable: bool,
 }
 
@@ -175,7 +174,7 @@ pub struct Definition {
 }
 
 /// Pure, per-file, no I/O, no project context — unit-testable against a
-/// bare source string (ARCHITECTURE.md §3).
+/// bare source string.
 pub trait SyntaxExtractor: Send + Sync {
     /// The language this extractor reads.
     #[allow(dead_code)] // reserved: the registry (extractor_for) already knows the Lang it built each extractor for; kept on the trait for a future consumer that only holds a `Box<dyn SyntaxExtractor>`
@@ -234,14 +233,14 @@ pub enum Resolved {
     Module(String),
     /// Recognized as a real import but not something Idari indexed
     /// (third-party package) — recorded as an external dependency, not a
-    /// dangling edge (ARCHITECTURE.md §6).
+    /// dangling edge.
     External(String),
     Unresolved,
 }
 
 /// Project-aware: maps an import's *module* to a file. Resolving a specific
 /// *name* within that module (including re-export chains) is generic across
-/// languages and lives in `src/index.rs`.
+/// languages and lives in `index/`.
 pub trait ImportResolver: Send + Sync {
     /// Called once per `idari index` run, before any `resolve_module` call,
     /// so a resolver can read whole-project config (`tsconfig.json`,
@@ -314,7 +313,7 @@ pub fn module_path_of(lang: Lang, rel_path: &str, src: &str) -> String {
 
 /// Module path for a repo-relative file path — inherently per-language
 /// (Java/C# derive it from directory structure instead of dots), so this
-/// dispatches rather than living in `src/index.rs`.
+/// dispatches rather than living in `index/`.
 pub fn module_path_for(lang: Lang, rel_path: &str) -> String {
     match lang {
         Lang::Python => python::module_path_for(rel_path),

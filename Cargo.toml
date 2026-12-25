@@ -3,7 +3,7 @@ name = "idari"
 version = "0.1.0"
 edition = "2021"
 description = "Static analysis that explains a codebase to the person who owns it."
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [[bin]]
 name = "idari"

@@ -1,4 +1,4 @@
-//! The resolution tiers (ARCHITECTURE.md §6), strongest evidence first.
+//! The resolution tiers, strongest evidence first.
 //! A bare `f()`: file scope → import → path → wildcard → project-wide name.
 //! A qualified `x.f()` names where it goes, so: import → path → type member
 //! (`Type.f()`) → file scope (trusted only on `self`/`this`) → wildcard;
